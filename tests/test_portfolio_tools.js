@@ -5,7 +5,7 @@ const state={port:[{s:'NABIL',q:4,p:500},{s:'EBL',q:3,p:200}],paper:{cash:50,hol
 const ctx=vm.createContext({
  console,URL,Blob,setTimeout,Date,Number,Map,JSON,Array,String,
  get:k=>state[k]||[],put:(k,v)=>state[k]=v,T:e=>e,confirm:()=>true,ne:false,calendarMode:'ad',
- watchSymbols:()=>state.watchlist,acct:()=>state.paper,localStorage:{setItem(){}},
+ watchSymbols:()=>state.watchlist,acct:()=>state.paper,localStorage:{setItem(){}},validAlert:x=>x&&x.s==='NABIL',validSale:x=>x&&x.s==='NABIL',ledgerReplay:()=>[],window:{NepseAndroid:{saveBackup:x=>state.exported=JSON.parse(x)}},
  fetch:async()=>({ok:true,json:async()=>[{symbol:'NABIL',reports:[{fy:'2080',quarter:'First',eps:10},{fy:'2081',quarter:'Second',eps:20}]}]}),FEED:'https://example.invalid/'
 });
 vm.runInContext(fs.readFileSync('static/portfolio-tools.js','utf8'),ctx);
@@ -22,6 +22,9 @@ vm.runInContext(fs.readFileSync('static/portfolio-tools.js','utf8'),ctx);
  const old=JSON.stringify({app:'nepse-sathi',port:[{s:'SCB',q:5,p:0}],paper:{cash:42,hold:[],log:['old']}});
  await ctx.restore(old);
  assert.equal(state.port[0].s,'SCB');assert.equal(state.paper.cash,42);assert.equal(state.watchlist[0],'NABIL');
+ state.nepse_price_alerts_v1=[{s:'NABIL'}];state.nepse_sales_v1=[{s:'NABIL'}];await ctx.backup();assert.equal(state.exported.priceAlerts.length,1);assert.equal(state.exported.sales.length,1);
+ state.nepse_price_alerts_v1=[];state.nepse_sales_v1=[];await ctx.restore(JSON.stringify(state.exported));assert.equal(state.nepse_sales_v1.length,1);assert.equal(state.nepse_price_alerts_v1.length,1);
+ await assert.rejects(ctx.restore(JSON.stringify({...state.exported,sales:[{s:'BAD'}]})),/invalid alert or sale/i);
  await assert.rejects(ctx.restore('{"app":"nepse-sathi"}'),/Invalid/);
  console.log('Portfolio import, backup compatibility and fundamentals tests passed');
 })().catch(e=>{console.error(e);process.exitCode=1});

@@ -14,4 +14,10 @@ assert.match(gradle, /copyMobilePage/);
 const manifest=fs.readFileSync('android/app/src/main/AndroidManifest.xml','utf8');
 assert.match(manifest, /android.permission.INTERNET/);
 assert.match(manifest, /usesCleartextTraffic="false"/);
+assert.match(manifest, /android:icon="@mipmap\/ic_launcher"/);
+for(const [density,size] of [['mdpi',48],['hdpi',72],['xhdpi',96],['xxhdpi',144],['xxxhdpi',192]]){
+  const png=fs.readFileSync(`android/app/src/main/res/mipmap-${density}/ic_launcher.png`);
+  assert.equal(png.readUInt32BE(16),size);assert.equal(png.readUInt32BE(20),size);
+}
+assert.match(fs.readFileSync('android/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml','utf8'), /adaptive-icon/);
 console.log('Android packaging source checks passed');

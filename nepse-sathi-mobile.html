@@ -1,0 +1,231 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>NEPSE Sathi</title>
+<link href="https://fonts.googleapis.com/css2?family=Mukta:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#f1f3fa;--card:#fff;--ink:#141c3f;--mut:#626a8a;--line:#dde1ef;--brand:#22307a;--up:#087a4b;--dn:#c4173c;color-scheme:light}
+@media(prefers-color-scheme:dark){:root{--bg:#0e1330;--card:#171e42;--ink:#eef0fb;--mut:#a2a9cc;--line:#2c356a;--brand:#2b3a94;--up:#3fd391;--dn:#ff6b86;color-scheme:dark}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Mukta,system-ui,sans-serif}
+header{background:var(--brand);color:#fff;padding:18px 16px 22px;border-bottom:5px solid #c4173c}
+.wrap{max-width:900px;margin:auto}h1{margin:0;font-size:2rem;font-weight:800}h2{margin:22px 0 8px;font-size:1.15rem}
+.bar,nav{display:flex;gap:8px;flex-wrap:wrap;align-items:center}main{padding:12px 16px 40px}
+button,input,select{font:inherit;padding:8px 14px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--ink)}
+button{cursor:pointer;font-weight:600}button.on{background:var(--brand);color:#fff}
+.grid{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(280px,1fr))}
+.box{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:4px 12px}
+.row{display:flex;justify-content:space-between;gap:8px;padding:8px 0;border-bottom:1px solid var(--line);cursor:pointer}
+.row:last-child{border:0}.up{color:var(--up)}.dn{color:var(--dn)}small{color:var(--mut)}
+dialog{width:min(640px,96vw);max-height:92vh;border:0;border-radius:14px;background:var(--card);color:var(--ink);padding:16px}
+canvas{width:100%;height:220px}#ai{white-space:pre-wrap}
+
+header{position:sticky;top:0;z-index:5;padding:calc(10px + env(safe-area-inset-top)) 16px 10px;border-bottom-width:4px}
+header .wrap{display:flex;justify-content:space-between;align-items:center;gap:10px}
+header h1{font-size:1.5rem;line-height:1.2}#meta{font-size:.85rem;opacity:.85}
+header button{padding:6px 12px;background:#ffffff1f;color:#fff;border-color:#ffffff55;white-space:nowrap}
+main{padding-bottom:calc(96px + env(safe-area-inset-bottom))}
+input{min-width:0;font-size:16px}#q{width:100%}button{min-height:44px}
+nav{position:fixed;left:0;right:0;bottom:0;z-index:5;flex-wrap:nowrap;background:var(--card);border-top:1px solid var(--line);padding:8px 12px calc(8px + env(safe-area-inset-bottom))}
+nav button{flex:1;border:0}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:4px 0 12px}
+.stats div{background:var(--card);border-radius:12px;padding:10px;text-align:center;border:1px solid var(--line)}
+.stats b{display:block;font-size:1.5rem;line-height:1.2}
+.chips{display:flex;gap:8px;overflow-x:auto;padding-bottom:6px;scrollbar-width:none}
+.chips button{white-space:nowrap;border-radius:99px}
+.box{border-radius:16px;box-shadow:0 3px 12px #141c3f12}.box h2{margin:8px 0 2px}
+.row{align-items:center;padding:12px 0}
+dialog::backdrop{background:#080b1ccc}
+@media(max-width:600px){dialog{width:100%;max-width:100%;margin:auto 0 0;border-radius:20px 20px 0 0;padding-bottom:calc(20px + env(safe-area-inset-bottom))}}
+@media(min-width:700px){nav{position:static;border:0;background:none;padding:0 0 12px}nav button{flex:0 0 auto;border:1px solid var(--line)}}
+nav button{padding:6px 2px;font-size:.9rem}.form{display:grid;grid-template-columns:1fr 1fr;gap:8px}.form input{width:100%}
+</style></head><body>
+<header><div class="wrap"><div><h1>NEPSE Sathi</h1><div id="meta">No data yet</div></div>
+<div class="bar"><button id="sync">Sync prices</button><button id="lang">नेपाली</button></div></div></header>
+<main class="wrap"><nav></nav><div id="view"></div><p><small id="note"></small></p></main>
+<dialog></dialog>
+<script>const FEED='https://raw.githubusercontent.com/Shubhamnpk/yonepse/main/data/';
+let EV=null,kind='div';
+const esc=x=>String(x??'').replace(/[&<>"]/g,c=>'&#'+c.charCodeAt(0)+';');
+const rs=x=>'रु '+Math.round(x).toLocaleString('en-IN');
+async function getEvents(){
+ const j=f=>fetch(FEED+f+'.json').then(r=>{if(!r.ok)throw 0;return r.json()});
+ const [dv,dis,msg,up,old]=await Promise.all(['dividend/history','notify/disclosures','notify/exchange_messages','ipo/upcoming','ipo/old'].map(j));
+ const note=x=>({s:x.symbol,t:x.title,b:x.body||'',d:(x.publishedAt||'').slice(0,10)}),all=[...dis,...msg].map(note).sort((a,b)=>b.d.localeCompare(a.d));
+ const ipo=x=>({s:'',t:x.company,b:x.full_text,d:x.announcement_date});
+ EV={div:dv.records.map(r=>({s:dv.symbols[r[0]],t:`${T('Bonus','बोनस')} ${r[1]||0}% · ${T('Cash','नगद')} ${r[2]||0}%`,b:`FY ${r[6]} · ${T('Book close','बुक क्लोज')}: ${r[5]||'—'}`,d:r[4]||''})).sort((a,b)=>b.d.localeCompare(a.d)),
+  agm:all.filter(x=>/\b(AGM|SGM)\b|General Meeting/i.test(x.t)&&!/minute/i.test(x.t)),
+  right:all.filter(x=>/right share/i.test(x.t+x.b)),
+  ipo:[...up.map(ipo),...old.map(ipo)]}}
+function events(v){
+ if(!EV){v.innerHTML=`<p>${T('Loading notices…','सूचना ल्याउँदै…')}</p>`;getEvents().then(render).catch(()=>v.innerHTML=`<p>${T('Could not load notices. Check internet and reopen this tab.','सूचना ल्याउन सकिएन।')}</p>`);return}
+ const mine=[...get('port'),...get('paper').hold||[]].map(h=>h.s),today=new Date().toISOString().slice(0,10);
+ const list=EV[kind].slice().sort((a,b)=>mine.includes(b.s)-mine.includes(a.s)).slice(0,40);
+ v.innerHTML=`<div class="chips">${[['div','Dividend & bonus','लाभांश/बोनस'],['agm','AGM/SGM','साधारण सभा'],['right','Right share','हकप्रद'],['ipo','IPO','आईपीओ']].map(k=>`<button data-k="${k[0]}" class="${kind==k[0]?'on':''}">${T(k[1],k[2])}</button>`).join('')}</div><div class="box">${list.map(x=>{
+  const bc=x.b.match(/Book Clos\w* Date:\s*(\d+)\/(\d+)\/(\d{4})/i),iso=bc?`${bc[3]}-${bc[1].padStart(2,0)}-${bc[2].padStart(2,0)}`:(x.b.match(/(?:Book close|बुक क्लोज): (\d{4}-\d\d-\d\d)/)||[])[1];
+  return `<div class="row" ${data.some(s=>s.symbol==x.s)?`data-s="${esc(x.s)}"`:''}><div><b>${esc(x.s)} ${mine.includes(x.s)?'⭐':''} ${iso>=today?'🔔':''}</b><div>${esc(x.t)}</div><small>${esc(bs(x.d))} · ${esc(bsText(x.b.slice(0,220)))}</small></div></div>`}).join('')||`<p>${T('No notices found','सूचना छैन')}</p>`}</div><p><small>⭐ ${T('you hold it','तपाईंसँग छ')} · 🔔 ${T('book close is coming','बुक क्लोज आउँदै')}. ${T('Confirm on NEPSE before acting.','निर्णय अघि नेप्सेमा पुष्टि गर्नुहोस्।')}</small></p>`}
+function acct(){const a=get('paper');return a.hold?a:{cash:1000000,hold:[],log:[]}}
+function fees(amt,rate){return amt*rate/100+amt*.00015+25}
+function paper(v){
+ const a=acct(),val=a.hold.reduce((t,h)=>t+h.q*(data.find(s=>s.symbol==h.s)?.price??h.p),0);
+ const f=(id,l,val)=>`<label><small>${l}</small><input id="${id}" value="${val}" inputmode="decimal"></label>`;
+ v.innerHTML=`<div class="stats"><div><b>${rs(a.cash)}</b><small>${T('Virtual cash','नक्कली नगद')}</small></div><div><b>${rs(val)}</b><small>${T('Holdings','सेयर')}</small></div><div><b class="${a.cash+val<1e6?'dn':'up'}">${rs(a.cash+val-1e6)}</b><small>${T('Gain/loss','नाफा/घाटा')}</small></div></div>
+ <div class="form">${f('sy',T('Symbol','सिम्बोल'),'NABIL')}${f('qt',T('Units','कित्ता'),100)}${f('br',T('Broker %','ब्रोकर %'),.36)}${f('cg',T('Gains tax %','लाभकर %'),7.5)}${f('bo',T('Bonus %','बोनस %'),0)}${f('rt',T('Right %','हकप्रद %'),0)}${f('dv',T('Cash dividend %','नगद लाभांश %'),0)}${f('ex',T('My exit price','बेच्ने मूल्य'),'')}</div>
+ <p class="bar"><button id="wi" class="on">${T('Run what-if','विश्लेषण')}</button><button id="pb">${T('Paper buy','किन्ने')}</button><button id="pso">${T('Paper sell','बेच्ने')}</button><button id="rst">${T('Reset','रिसेट')}</button></p><div id="out"></div>
+ <div class="box">${a.hold.map(h=>`<div class="row"><b>${h.s}</b><span>${h.q} @ ${h.p.toFixed(1)}</span></div>`).join('')||`<p><small>${T('No paper holdings yet','अभ्यास सेयर छैन')}</small></p>`}${a.log.slice(-8).reverse().map(x=>`<div><small>${esc(x)}</small></div>`).join('')}</div>`;
+ const n=id=>Math.max(0,+$('#'+id).value||0),sym=()=>$('#sy').value.trim().toUpperCase(),pick=()=>{const s=data.find(x=>x.symbol==sym()),q=Math.floor(n('qt'));if(!s||!q){alert(T('Enter a valid symbol and units. Sync prices first.','सही सिम्बोल र कित्ता भर्नुहोस्।'));return}return[s,q]};
+ $('#wi').onclick=()=>{const p=pick();if(!p)return;const[s,q]=p,b=n('bo')/100,r=n('rt')/100,buy=q*s.price,cost=buy+fees(buy,n('br')),units=q*(1+b+r),extra=q*r*100,adj=(s.price+r*100)/(1+b+r),div=q*n('dv')*.95-q*b*100*.05;
+  const line=(l,px)=>{const sale=units*px,net=sale-fees(sale,n('br')),gain=net-cost-extra,final=gain-Math.max(gain,0)*n('cg')/100+div;return `<div class="row"><div>${l}<br><small>@ ${px.toFixed(1)}</small></div><b class="${final<0?'dn':'up'}">${rs(final)} (${(final/(cost+extra)*100).toFixed(1)}%)</b></div>`};
+  const old=s.history||[],past=[20,60].filter(d=>old.length>d).map(d=>`<div class="row"><div>${T(`If bought ${d} trading days ago`,`${d} कारोबार दिन अघि किनेको भए`)}</div><b>${((s.price/old.at(-1-d).c-1)*100).toFixed(1)}%</b></div>`).join('');
+  $('#out').innerHTML=`<div class="box"><p><small>${T('Invest','लगानी')} ${rs(cost+extra)} · ${units.toFixed(0)} ${T('units','कित्ता')} · ${T('adjusted price','समायोजित मूल्य')} ${adj.toFixed(1)}</small></p>${[-20,-10,-5,0,5,10,20].map(c=>line(`${c>0?'+':''}${c}%`,adj*(1+c/100))).join('')}${line(T('Stop-loss','घाटा सीमा'),s.stop*adj/s.price)}${line(T('Target','लक्ष्य'),s.target*adj/s.price)}${n('ex')?line(T('My exit','मेरो मूल्य'),n('ex')):''}${past}</div>`};
+ const trade=side=>{const p=pick();if(!p)return;const[s,q]=p,amt=q*s.price,fee=fees(amt,n('br'));let h=a.hold.find(x=>x.s==s.symbol);
+  if(side=='BUY'){if(amt+fee>a.cash)return alert(T('Not enough virtual cash','नगद पुगेन'));a.cash-=amt+fee;if(!h)a.hold.push(h={s:s.symbol,q:0,p:0});h.p=(h.p*h.q+amt+fee)/(h.q+q);h.q+=q}
+  else{if(!h||h.q<q)return alert(T('You do not hold that many','त्यति कित्ता छैन'));const gain=amt-fee-h.p*q;a.cash+=amt-fee-Math.max(gain,0)*n('cg')/100;h.q-=q;a.hold=a.hold.filter(x=>x.q)}
+  a.log.push(`${data.length&&date} ${side} ${q} ${s.symbol} @ ${s.price}`);put('paper',a);render()};
+ $('#pb').onclick=()=>trade('BUY');$('#pso').onclick=()=>trade('SELL');
+ $('#rst').onclick=()=>{if(confirm(T('Reset paper account?','रिसेट गर्ने?'))){put('paper',{cash:1e6,hold:[],log:[]});render()}};
+}
+
+const CAL='132321110102223222101011223321101011232321110012132321110102223222101011223321101011232321110012222322011002223222101011223321101011232321110012222322011011223222101011223321101011232321110012222322011011223222101011232321101011232321110102222322101011223222101011232321110011232321110102222322101011223222101011232321110012132321110102223222101011223231101011232321110012132321110102223222101011223321101011232321110012132322011002223222101011223321101011232321110012222322011011223222101011223321101011232321110012222322011011223222101011232321101011232321110012222322101011223222101011232321110011232321110102222322101011223222101011232321110011232321110102223222101011223231101011232321110012132321110102223222101011223321101011232321110012132322010102223222101011223321101011232321110012222322011002223222101011223321101011232321110012222322011011223222101011232321101011232321110012222322101011223222101011232321110011232321110102222322101011223222101011232321110011232321110102223222101011223222101011232321110012132321110102223222101011223222110111123312110111132321110111132321110111',BSM='बैशाख जेठ असार साउन भदौ असोज कात्तिक मंसिर पुस माघ फागुन चैत'.split(' '),BSE='Baisakh Jestha Asar Shrawan Bhadra Aswin Kartik Mangsir Poush Magh Falgun Chaitra'.split(' ');
+function bs(x){const t=Date.parse(/^\d{4}-\d\d-\d\d$/.test(x)?x:x+' UTC');let n=Math.round((t-Date.UTC(1943,3,14))/864e5);
+ if(!(n>=0))return x||'—';for(let i=0;i<CAL.length;i++){const d=29+ +CAL[i];if(n<d)return `${n+1} ${(ne?BSM:BSE)[i%12]} ${2000+Math.floor(i/12)}`;n-=d}return x}
+const bsText=s=>s.replace(/(\d{1,2})\/(\d{1,2})\/(20\d\d)/g,(_,m,d,y)=>bs(`${y}-${m.padStart(2,0)}-${d.padStart(2,0)}`)).replace(/20[2-3]\d-\d\d-\d\d/g,bs);
+let FIN=null;
+async function fundamentals(sym){
+ FIN=FIN||await fetch(FEED+'company/financials.json').then(r=>{if(!r.ok)throw 0;return r.json()});
+ const q=r=>r.fy+({First:1,Second:2,Third:3,Fourth:4}[(r.quarter||'').split(' ')[0]]||5);
+ return FIN.find(x=>x.symbol==sym)?.reports.slice().sort((a,b)=>q(b).localeCompare(q(a)))[0]}
+const clean=a=>(Array.isArray(a)?a:[]).filter(h=>/^[A-Z0-9]+$/.test(h.s)&&h.q>0).map(h=>({s:h.s,q:+h.q,p:+h.p||0}));
+function importCSV(text){
+ const rows=text.replace(/^\uFEFF/,'').trim().split(/\r?\n/).map(l=>(l.match(/("(?:[^"]|"")*"|[^,]*)(,|$)/g)||[]).map(c=>c.replace(/,$/,'').replace(/^"|"$/g,'').trim()));
+ const head=rows[0].map(h=>h.toLowerCase()),col=(...k)=>head.findIndex(h=>k.some(x=>h.includes(x)));
+ const s=col('scrip','symbol'),q=col('current balance','wacc calculated quantity','quantity'),p=col('wacc rate');
+ if(s<0||q<0)throw Error('Scrip / quantity columns not found');
+ const num=v=>+String(v||'').replace(/,/g,'')||0,old=get('port'),got=clean(rows.slice(1).map(r=>{const sy=(r[s]||'').toUpperCase();
+  return{s:sy,q:num(r[q]),p:p<0?(old.find(h=>h.s==sy)?.p||0):num(r[p])}}));
+ if(!got.length)throw Error('No holdings found');
+ put('port',[...old.filter(h=>!got.some(g=>g.s==h.s)),...got]);return got.length}
+function backup(){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify({app:'nepse-sathi',port:get('port'),paper:acct()})],{type:'application/json'}));a.download=`nepse-sathi-backup-${new Date().toISOString().slice(0,10)}.json`;a.click()}
+function restore(text){const j=JSON.parse(text);if(j.app!='nepse-sathi')throw Error('Not a NEPSE Sathi backup');
+ if(!confirm(T('Replace current portfolio and paper account?','हालको डाटा बदल्ने?')))return;
+ const a=j.paper||{};put('port',clean(j.port));put('paper',{cash:+a.cash||0,hold:clean(a.hold),log:(a.log||[]).map(String)})}
+function wrap(){const r=render,o=open_;
+ render=()=>{r();if(tab!='port')return;
+  $('#view').insertAdjacentHTML('beforeend',`<div class="box"><p><label><b>${T('Import Meroshare CSV','मेरोसेयर CSV ल्याउनुहोस्')}</b><br><small>${T('My Shares or My WACC report','My Shares वा My WACC रिपोर्ट')}</small><br><input type="file" id="csv" accept=".csv"></label></p><p class="bar"><button id="bk">${T('Back up','ब्याकअप')}</button><label><small>${T('Restore backup','ब्याकअप फर्काउनुहोस्')}</small><br><input type="file" id="rs" accept=".json"></label></p></div>`);
+  $('#bk').onclick=backup;
+  const read=(id,fn)=>$(id).onchange=async e=>{try{const n=fn(await e.target.files[0].text());if(n)alert(T(`Imported ${n} shares`,`${n} सेयर थपियो`));render()}catch(x){alert(x.message)}};
+  read('#csv',importCSV);read('#rs',restore)};
+ open_=async sym=>{await o(sym);const d=$('dialog');d.querySelector('canvas').nextElementSibling.textContent=bsText(d.querySelector('canvas').nextElementSibling.textContent);
+  d.insertAdjacentHTML('beforeend','<div id="fin">…</div>');const el=d.querySelector('#fin');
+  try{const f=await fundamentals(sym),s=data.find(x=>x.symbol==sym),v=x=>x==null?'—':x;
+   el.innerHTML=f?`<h2>${T('Fundamentals','आधारभूत विवरण')}</h2><small>${esc(f.type)} ${esc(f.quarter||'')} ${esc(f.fy_nepali)}</small><p>EPS ${v(f.eps)} · P/E ${f.eps>0?(s.price/f.eps).toFixed(1):'—'}<br>${T('Book value','प्रति सेयर नेटवर्थ')} ${v(f.net_worth_per_share)} · P/BV ${f.net_worth_per_share>0?(s.price/f.net_worth_per_share).toFixed(2):'—'}</p>`:T('No fundamentals available','विवरण उपलब्ध छैन')}
+  catch{el.textContent=T('Could not load fundamentals','विवरण ल्याउन सकिएन')}}}
+</script>
+<script>
+const $=s=>document.querySelector(s);let data=[],tab='picks',ne=false,date=null,sec='';
+const T=(e,n)=>ne?n:e, SIG={BUY:'किन्ने',SELL:'बेच्ने',HOLD:'राख्ने'}, sig=s=>ne?SIG[s]:s;
+const get=k=>{try{return JSON.parse(localStorage.getItem(k))||[]}catch{return[]}};
+const put=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch{}};
+const SECTOR={"ADBL": "Commercial Banks", "CZBIL": "Commercial Banks", "EBL": "Commercial Banks", "GBIME": "Commercial Banks", "HBL": "Commercial Banks", "KBL": "Commercial Banks", "LSL": "Commercial Banks", "MBL": "Commercial Banks", "NABIL": "Commercial Banks", "NBL": "Commercial Banks", "NICA": "Commercial Banks", "NIMB": "Commercial Banks", "NMB": "Commercial Banks", "PCBL": "Commercial Banks", "PRVU": "Commercial Banks", "SANIMA": "Commercial Banks", "SBI": "Commercial Banks", "SBL": "Commercial Banks", "SCB": "Commercial Banks", "CORBL": "Development Banks", "EDBL": "Development Banks", "GBBL": "Development Banks", "GRDBL": "Development Banks", "JBBL": "Development Banks", "KSBBL": "Development Banks", "LBBL": "Development Banks", "MDB": "Development Banks", "MLBL": "Development Banks", "MNBBL": "Development Banks", "SADBL": "Development Banks", "SAPDBL": "Development Banks", "SHINE": "Development Banks", "SINDU": "Development Banks", "BFC": "Finance", "CFCL": "Finance", "GFCL": "Finance", "GMFIL": "Finance", "GUFL": "Finance", "ICFC": "Finance", "JFL": "Finance", "MFIL": "Finance", "MPFL": "Finance", "NFS": "Finance", "PFL": "Finance", "PROFL": "Finance", "RLFL": "Finance", "SFCL": "Finance", "SIFC": "Finance", "AHPC": "Hydropower", "AKJCL": "Hydropower", "AKPL": "Hydropower", "API": "Hydropower", "BARUN": "Hydropower", "BPCL": "Hydropower", "CHCL": "Hydropower", "DHPL": "Hydropower", "GHL": "Hydropower", "GLH": "Hydropower", "HDHPC": "Hydropower", "HPPL": "Hydropower", "HURJA": "Hydropower", "KKHC": "Hydropower", "KPCL": "Hydropower", "LEC": "Hydropower", "MBJC": "Hydropower", "MEN": "Hydropower", "MHNL": "Hydropower", "NGPL": "Hydropower", "NHDL": "Hydropower", "NHPC": "Hydropower", "NYADI": "Hydropower", "PMHPL": "Hydropower", "PPCL": "Hydropower", "RADHI": "Hydropower", "RHPL": "Hydropower", "RURU": "Hydropower", "SAHAS": "Hydropower", "SHEL": "Hydropower", "SHPC": "Hydropower", "SJCL": "Hydropower", "SPDL": "Hydropower", "SSHL": "Hydropower", "TPC": "Hydropower", "UMHL": "Hydropower", "UNHPL": "Hydropower", "UPCL": "Hydropower", "UPPER": "Hydropower", "ALICL": "Life Insurance", "CLI": "Life Insurance", "HLI": "Life Insurance", "ILI": "Life Insurance", "LICN": "Life Insurance", "NLIC": "Life Insurance", "NLICL": "Life Insurance", "PMLI": "Life Insurance", "RNLI": "Life Insurance", "SJLIC": "Life Insurance", "SNLI": "Life Insurance", "SRLI": "Life Insurance", "HEI": "Non-Life Insurance", "IGI": "Non-Life Insurance", "NICL": "Non-Life Insurance", "NIL": "Non-Life Insurance", "NLG": "Non-Life Insurance", "NMIC": "Non-Life Insurance", "PRIN": "Non-Life Insurance", "SALICO": "Non-Life Insurance", "SGIC": "Non-Life Insurance", "SICL": "Non-Life Insurance", "ACLBSL": "Microfinance", "ALBSL": "Microfinance", "CBBL": "Microfinance", "DDBL": "Microfinance", "FMDBL": "Microfinance", "FOWAD": "Microfinance", "GBLBS": "Microfinance", "GILB": "Microfinance", "GMFBS": "Microfinance", "ILBS": "Microfinance", "JSLBB": "Microfinance", "KMCDB": "Microfinance", "LLBS": "Microfinance", "MERO": "Microfinance", "MLBBL": "Microfinance", "MLBS": "Microfinance", "MSLB": "Microfinance", "NADEP": "Microfinance", "NICLBSL": "Microfinance", "NMBMF": "Microfinance", "NUBL": "Microfinance", "RSDC": "Microfinance", "SKBBL": "Microfinance", "SMFDB": "Microfinance", "SWBBL": "Microfinance", "SWMF": "Microfinance", "VLBS": "Microfinance", "CGH": "Hotels & Tourism", "OHL": "Hotels & Tourism", "SHL": "Hotels & Tourism", "TRH": "Hotels & Tourism", "BNL": "Manufacturing", "GCIL": "Manufacturing", "HDL": "Manufacturing", "SARBTM": "Manufacturing", "SHIVM": "Manufacturing", "SONA": "Manufacturing", "UNL": "Manufacturing", "CHDC": "Investment & Others", "CIT": "Investment & Others", "HIDCL": "Investment & Others", "NIFRA": "Investment & Others", "NRN": "Investment & Others", "NRIC": "Investment & Others", "NTC": "Investment & Others", "STC": "Investment & Others", "NWCL": "Investment & Others"};
+function ema(a,k){let y=a[0];return a.map(x=>y=k*x+(1-k)*y)}
+const mean=a=>a.reduce((x,y)=>x+y,0)/a.length;
+const sma=(a,n)=>a.map((_,i)=>i<n-1?null:mean(a.slice(i-n+1,i+1)));
+function parse(text){const m=new Map();
+ for(const l of text.trim().split('\n').slice(1)){const f=l.split(',');const r={d:f[0],h:+f[2],l:+f[3],c:+f[4],v:+f[6]||0,a:+f[7]||0};
+  if(r.h>0&&r.l>0&&r.c>0)m.set(r.d,r)}
+ return [...m.values()].sort((a,b)=>a.d<b.d?-1:1)}
+function adjust(r,bonus){const f={},ratio=r.map((x,i)=>i?x.c/r[i-1].c:1);
+ for(const [book,pct] of bonus||[]){const drop=pct/(100+pct),t=Date.parse(book);let best=0;
+  r.forEach((x,i)=>{const g=(Date.parse(x.d)-t)/864e5;if(i&&g>=-10&&g<=5&&(!best||Math.abs(ratio[i]-1+drop)<Math.abs(ratio[best]-1+drop)))best=i});
+  if(best&&ratio[best]<1-drop/2)f[best]=1-drop}
+ ratio.forEach((v,i)=>{if(v<.85&&!f[i])f[i]=v});
+ let m=1;for(let i=r.length-1;i>=0;i--){const x=r[i];x.c*=m;x.h*=m;x.l*=m;if(f[i])m*=f[i]}return r}
+function analyse(sym,r){
+ const c=r.map(x=>x.c),n=c.length,price=c[n-1],s20=sma(c,20),s50=sma(c,50),diff=c.slice(1).map((x,i)=>x-c[i]);
+ const g=ema(diff.map(d=>Math.max(d,0)),1/14).at(-1),ls=ema(diff.map(d=>Math.max(-d,0)),1/14).at(-1),rsi=g+ls?100*g/(g+ls):50;
+ const e26=ema(c,2/27),macd=ema(c,2/13).map((x,i)=>x-e26[i]),hist=macd.at(-1)-ema(macd,.2).at(-1);
+ const atr=mean(r.slice(-14).map((x,i)=>{const p=c[n-15+i];return Math.max(x.h-x.l,Math.abs(x.h-p),Math.abs(x.l-p))}));
+ const mom=(price/c[n-21]-1)*100,vol=mean(r.slice(-5).map(x=>x.v))/Math.max(mean(r.slice(-20).map(x=>x.v)),1);
+ let score=0;const why=[],add=(p,en,np)=>{score+=p;why.push({en,ne:np,good:p>0})};
+ let u=price>s50[n-1];add(u?20:-20,`Price is ${u?'above':'below'} the 50-day average`,`मूल्य ५० दिने औसतभन्दा ${u?'माथि':'तल'}`);
+ u=s20[n-1]>s50[n-1];add(u?20:-20,`Trend is ${u?'rising':'falling'}`,`प्रवृत्ति ${u?'बढ्दो':'घट्दो'}`);
+ add(hist>0?20:-20,`MACD momentum is ${hist>0?'positive':'negative'}`,`MACD गति ${hist>0?'सकारात्मक':'नकारात्मक'}`);
+ const R=Math.round(rsi);
+ if(rsi>70)add(-25,`RSI ${R}: overbought`,`RSI ${R}: धेरै किनिएको`);else if(rsi<30)add(15,`RSI ${R}: oversold`,`RSI ${R}: धेरै बेचिएको`);else if(rsi>=40&&rsi<=65)add(10,`RSI ${R}: healthy`,`RSI ${R}: सन्तुलित`);
+ add(Math.max(-15,Math.min(15,mom)),`20-day change ${mom.toFixed(1)}%`,`२० दिनको परिवर्तन ${mom.toFixed(1)}%`);
+ if(vol>1.3)add(mom>0?10:-10,`Volume ${vol.toFixed(1)}x normal`,`कारोबार सामान्यको ${vol.toFixed(1)} गुणा`);
+ score=Math.round(score);
+ return {symbol:sym,sector:SECTOR[sym]||'Unclassified',price,change:+((price/c[n-2]-1)*100).toFixed(2),rsi:R,score,signal:score>=40?'BUY':score<=-30?'SELL':'HOLD',
+  stop:+(price-2*atr).toFixed(1),target:+(price+3*atr).toFixed(1),why,
+  history:r.slice(-120).map((x,i)=>{const j=n-Math.min(n,120)+i;return{d:x.d,c:x.c,s:s20[j],l:s50[j]}})}}
+let CACHE={date:null,stocks:[]};
+try{CACHE=JSON.parse(localStorage.getItem('cache'))||CACHE}catch{}
+async function download(){
+ const res=await fetch('https://api.github.com/repos/Aabishkar2/nepse-data/contents/data/company-wise');
+ const list=res.ok?await res.json():"ACLBSL ADBL AHL AHPC AKJCL AKPL ALBSL ALICL ANLB APHL API AVYAN BANDIPUR BARUN BBC BEDC BFC BGWT BHCL BHDC BHL BHPL BJHL BNHC BNT BOKL BPCL BUNGAL CBBL CBL CCBL CFCL CFL CGH CHCL CHDC CHL CIT CITY CKHL CLI CMB CORBL CREST CSY CYCL CZBIL DDBL DHEL DHPL DLBS DOLTI DORDI EBL EDBL EHPL ENL FMDBL FOWAD GBBL GBIME GBLBS GCIL GFCL GHL GILB GLBSL GLH GLICL GMFBS GMFIL GMLI GRDBL GSY GUFL GVL HATHY HBL HDHPC HDL HEI HEIP HFIN HHL HIDCL HIDCLP HIMSTAR HLBSL HLI HLICF HPPL HRL HURJA ICFC IGI IHL ILBS ILI JBBL JBLB JFL JHAPA JLI JOSHI JSLBB KBL KBSH KDBY KDL KEF KHPL KKHC KMCDB KPCL KRBL KSBBL KSY LBBL LBL LEC LICN LLBS LSL LUK MABEL MAKAR MANDU MATRI MBJC MBL MBLEF MCHL MDB MEGA MEHL MEL MEN MERO MFIL MHCL MHL MHNL MKCL MKHC MKHL MKJC MLBBL MLBL MLBS MLBSL MMKJL MNBBL MPFL MSHL MSLB NABBC NABIL NADEP NBB NBL NCCB NESDO NFS NGPL NHDL NHPC NIB NIBLGF NIBLSTF NICA NICBF NICFC NICL NICLBSL NICSF NIFRA NIFRAGED NIL NIMB NIMBPO NLG NLIC NLICL NMB NMBMF NMFBS NMIC NMLBBL NRIC NRM NRN NSY NTC NUBL NWCL NYADI OHL OMPL PCBL PCIL PFL PHCL PLI PLIC PMHPL PMLI PPCL PPL PRIN PROFL PRSF PRVU PSF PURE RADHI RAWA RBCL RBCLPO RFPL RHGCL RHPC RHPL RIDI RLEL RLFL RLI RNLI RRHP RSDC RSML RSY RURU SABBL SADBL SAGAR SAGF SAHAS SAIL SALICO SANIMA SANVI SAPDBL SARBTM SBCF SBI SBL SCB SCBD SEF SFCL SFEF SFMF SGHC SGIC SHBL SHEL SHINE SHINED SHIVM SHL SHLB SHPC SICL SIFC SIKLES SINDU SIPD SJCL SJLIC SKBBL SKHEL SKHL SLBBL SLBBLP SLBSL SLCF SLI SLICL SMATA SMB SMFBS SMH SMHL SMJC SMPDA SNLI SNORL SOHL SONA SOPL SPC SPDL SPHL SPIL SPL SRBL SRLI SSHL STC SWASTIK SWBBL SWMF SYPNL TAMOR TPC TPKHL TRH TSHL TTL TVCL UAIL UHEWA ULBSL ULHC ULI UMHL UMRH UNHPL UNL UNLB UPCL UPPER USHEC USHL USLB VLBS VLUCL WNLB YMHL".split(' ').map(n=>({name:n+'.csv',download_url:'https://raw.githubusercontent.com/Aabishkar2/nepse-data/main/data/company-wise/'+n+'.csv'}));
+ const files=list.filter(f=>/^[A-Z]+\.csv$/.test(f.name)),got=[];let i=0,fail=0;
+ await Promise.all(Array.from({length:8},async()=>{while(i<files.length){const f=files[i++];
+  try{const x=await fetch(f.download_url);if(!x.ok)throw 0;const r=parse(await x.text());if(r.length>=60)got.push([f.name.slice(0,-4),r])}catch{fail++}
+  const b=document.querySelector('#sync');if(b)b.textContent=`${i}/${files.length}`}}));
+ if(!got.length||fail>files.length*.1)throw Error('Download failed. Check your internet connection.');
+ const dv=await (await fetch('https://raw.githubusercontent.com/Shubhamnpk/yonepse/main/data/dividend/history.json')).json(),B={};
+ for(const x of dv.records)if(x[5]&&+x[1]>=1)(B[dv.symbols[x[0]]]=B[dv.symbols[x[0]]]||[]).push([x[5],+x[1]]);
+ const date=got.map(x=>x[1].at(-1).d).sort().at(-1);
+ const stocks=got.filter(([,r])=>(Date.parse(date)-Date.parse(r.at(-1).d))/864e5<=10&&mean(r.slice(-20).map(x=>x.a))>=5e5).map(([k,r])=>analyse(k,adjust(r,B[k])));
+ CACHE={date,stocks};
+ try{localStorage.setItem('cache',JSON.stringify(CACHE))}catch{}}
+async function api(u){
+ if(u=='/api/sync')return download();
+ if(u=='/api/market')return CACHE;
+ return CACHE.stocks.find(x=>x.symbol==u.split('/').pop())}
+async function load(){const j=await api('/api/market');data=j.stocks;date=j.date;render()}
+const row=(s,x='')=>`<div class="row" data-s="${s.symbol}"><div><b>${s.symbol}</b><br><small>${x||sig(s.signal)+' · '+T('score ','अंक ')+s.score}</small></div>
+<div style="text-align:right">रु ${s.price}<br><span class="${s.change<0?'dn':'up'}">${s.change>0?'+':''}${s.change}%</span></div></div>`;
+function render(){
+ $('#meta').textContent=date?T(`Prices as of ${bs(date)}, ${data.length} active shares`,`${bs(date)} सम्मको मूल्य, ${data.length} सेयर`):T('No data yet. Press Sync prices.','डाटा छैन। सिंक थिच्नुहोस्।');
+ $('#sync').textContent=T('Sync prices','मूल्य सिंक');$('#lang').textContent=T('नेपाली','English');
+ $('#note').textContent=T('Technical signals only, not investment advice. Prices are not adjusted for bonus or right shares.','यो प्राविधिक संकेत मात्र हो, लगानी सल्लाह होइन। बोनस/हकप्रद समायोजन गरिएको छैन।');
+ $('nav').innerHTML=[['picks','Top picks','उत्कृष्ट'],['all','All shares','सबै'],['port','Portfolio','पोर्टफोलियो'],['ev','Alerts','सूचना'],['paper','Paper','अभ्यास']].map(t=>`<button data-t="${t[0]}" class="${tab==t[0]?'on':''}">${T(t[1],t[2])}</button>`).join('');
+ const v=$('#view');
+ if(tab=='picks'){
+  const secs=[...new Set(data.map(s=>s.sector))].filter(x=>x!='Unclassified').sort();
+  if(!secs.includes(sec))sec='';
+  const n=f=>data.filter(f).length, stat=(x,l,k)=>`<div><b class="${k}">${x}</b><small>${l}</small></div>`;
+  const top=data.length?`<div class="stats">${stat(n(s=>s.change>0),T('Rising','बढेका'),'up')}${stat(n(s=>s.change<0),T('Falling','घटेका'),'dn')}${stat(n(s=>s.signal=='BUY'),T('Buy signals','किन्ने संकेत'),'up')}</div><div class="chips">${['',...secs].map(c=>`<button data-c="${c}" class="${sec==c?'on':''}">${c||T('All sectors','सबै क्षेत्र')}</button>`).join('')}</div>`:`<div class="box"><p>${T('Press Sync prices to download the latest data.','ताजा डाटा ल्याउन मूल्य सिंक थिच्नुहोस्।')}</p></div>`;
+  v.innerHTML=top+secs.filter(c=>!sec||c==sec).map(c=>{const a=data.filter(s=>s.sector==c).sort((a,b)=>b.score-a.score);
+   const list=(l,t,k)=>`<div class="box"><h2 class="${k}">${t}</h2>${l.slice(0,5).map(s=>row(s)).join('')||`<p><small>${T('No clear signal today','आज स्पष्ट संकेत छैन')}</small></p>`}</div>`;
+   return `<h2>${c}</h2><div class="grid">${list(a.filter(s=>s.signal=='BUY'),T('Buy','किन्ने'),'up')}${list(a.filter(s=>s.signal=='SELL').reverse(),T('Sell','बेच्ने'),'dn')}</div>`}).join('');
+ }else if(tab=='all'){
+  v.innerHTML=`<p><input id="q" placeholder="${T('Search symbol','सिम्बोल खोज्नुहोस्')}"></p><div class="box" id="list"></div>`;
+  const f=()=>$('#list').innerHTML=data.filter(s=>s.symbol.includes($('#q').value.toUpperCase())).sort((a,b)=>b.score-a.score).map(s=>row(s)).join('');
+  $('#q').oninput=f;f();
+ }else if(tab=='ev')events(v);else if(tab=='paper')paper(v);else{
+  v.innerHTML=`<p class="bar"><input id="ps" placeholder="Symbol" size="8"><input id="pq" type="number" placeholder="${T('Units','कित्ता')}" style="width:100px"><input id="pp" type="number" placeholder="${T('Buy price','खरिद मूल्य')}" style="width:120px"><button id="add">${T('Add holding','थप्नुहोस्')}</button></p><div class="box">${get('port').map((h,i)=>{
+   const s=data.find(x=>x.symbol==h.s);if(!s)return `<div class="row">${h.s}: ${T('no current data','डाटा छैन')}<button data-del="${i}">✕</button></div>`;
+   if(!h.p)return row(s,`${h.q} ${T('units · import WACC report for gain/loss','कित्ता · WACC रिपोर्ट थप्नुहोस्')} <button data-del="${i}">✕</button>`);
+   const p=(s.price/h.p-1)*100;
+   const a=p<=-8?T('SELL: 8% stop-loss hit','बेच्नुहोस्: ८% घाटा सीमा'):s.signal=='SELL'?T('SELL: trend is weak','बेच्नुहोस्: कमजोर प्रवृत्ति'):p>=20&&s.rsi>70?T('BOOK PROFIT','नाफा लिनुहोस्'):T('HOLD','राख्नुहोस्');
+   return row(s,`${a} · ${h.q} ${T('units','कित्ता')} · रु ${((s.price-h.p)*h.q).toFixed(0)} (${p.toFixed(1)}%) <button data-del="${i}">✕</button>`)}).join('')||`<p><small>${T('Add a share you own to see when to sell.','कहिले बेच्ने हेर्न आफ्नो सेयर थप्नुहोस्।')}</small></p>`}</div><p><small>${T('Gain/loss excludes broker fees and tax.','नाफा/घाटामा ब्रोकर शुल्क र कर समावेश छैन।')}</small></p>`;
+  $('#add').onclick=()=>{const h={s:$('#ps').value.trim().toUpperCase(),q:+$('#pq').value,p:+$('#pp').value};
+   if(!data.some(x=>x.symbol==h.s)||h.q<=0||h.p<=0)return alert(T('Enter a valid symbol, units and price','सही विवरण भर्नुहोस्'));
+   put('port',[...get('port'),h]);render()};
+ }}
+async function open_(sym){
+ const s=await api('/api/stock/'+sym),d=$('dialog');
+ d.innerHTML=`<button id="x">${T('Close','बन्द')}</button><h2>${s.symbol} · रु ${s.price} · ${sig(s.signal)}</h2><canvas></canvas><small>${T('Price (blue), 20-day (green), 50-day (red)','मूल्य (नीलो), २० दिन (हरियो), ५० दिन (रातो)')}: ${s.history[0].d} – ${date}</small>
+ <p>${T('Stop-loss','घाटा सीमा')} <b class="dn">${s.stop}</b> · ${T('Target','लक्ष्य')} <b class="up">${s.target}</b></p><ul>${s.why.map(w=>`<li class="${w.good?'up':'dn'}">${ne?w.ne:w.en}</li>`).join('')}</ul>`;
+ d.showModal();$('#x').onclick=()=>d.close();
+ const c=d.querySelector('canvas'),g=c.getContext('2d'),W=c.width=c.clientWidth*2,H=c.height=440,h=s.history;
+ const all=h.flatMap(p=>[p.c,p.s,p.l]).filter(x=>x!=null),lo=Math.min(...all),hi=Math.max(...all),y=v=>H-30-(v-lo)/(hi-lo||1)*(H-60);
+ [['c','#4a6cf7'],['s','#12a366'],['l','#e0345a']].forEach(([k,col])=>{g.beginPath();g.strokeStyle=col;g.lineWidth=k=='c'?5:2;let on=false;
+  h.forEach((p,i)=>{if(p[k]==null)return;g[on?'lineTo':'moveTo'](i/(h.length-1)*W,y(p[k]));on=true});g.stroke()});
+ g.fillStyle='#888';g.font='22px Mukta';g.fillText(hi,4,22);g.fillText(lo,4,H-4);
+}
+document.onclick=e=>{const t=e.target;
+ if(t.dataset.k){kind=t.dataset.k;render()}
+ else if(t.dataset.c!==undefined){sec=t.dataset.c;render()}
+ else if(t.dataset.t){tab=t.dataset.t;render()}
+ else if(t.dataset.del){put('port',get('port').filter((_,i)=>i!=t.dataset.del));render()}
+ else{const r=t.closest('[data-s]');if(r)open_(r.dataset.s)}};
+$('#lang').onclick=()=>{ne=!ne;render()};
+$('#sync').onclick=async e=>{const b=e.target;b.disabled=true;b.textContent=T('Syncing…','सिंक हुँदै…');
+ try{await api('/api/sync',{method:'POST'});await load()}catch(x){alert(x.message);render()}b.disabled=false};
+wrap();load();
+</script></body></html>

@@ -1,7 +1,9 @@
-import io, os, re, threading, zipfile
+import io, os, re, threading, zipfile, time, hmac, logging, tempfile
+from datetime import date
+from urllib.parse import urlsplit
 from pathlib import Path
 import httpx, pandas as pd
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse
 
 ZIP_URL = "https://codeload.github.com/Aabishkar2/nepse-data/zip/refs/heads/main"
@@ -22,8 +24,12 @@ SECTORS = {
  "Investment & Others": "CHDC CIT HIDCL NIFRA NRN NRIC NTC STC NWCL",
 }
 SECTOR_OF = {s: k for k, v in SECTORS.items() for s in v.split()}
-STOCKS, HISTORY, META = {}, {}, {"date": None}
+# Readers see one complete snapshot, never partially updated dictionaries.
+SNAPSHOT = {"date": None, "stocks": {}, "history": {}}
 lock = threading.Lock()
+rate_lock = threading.Lock()
+requests_seen = {}
+log = logging.getLogger(__name__)
 app = FastAPI(title="NEPSE Sathi")
 
 def analyse(df):
@@ -65,13 +71,24 @@ def analyse(df):
 
 def load(blob):
     frames = {}
+    required = ["published_date", "close", "high", "low", "traded_quantity", "traded_amount"]
     with zipfile.ZipFile(io.BytesIO(blob)) as z:
         for n in z.namelist():
             m = re.search(r"data/company-wise/([A-Z]+)\.csv$", n)  # digits = debentures etc.
             if not m: continue
-            df = pd.read_csv(z.open(n))
-            df = df.dropna(subset=["close","high","low"]).drop_duplicates("published_date", keep="last").sort_values("published_date")
-            if len(df) >= 60: frames[m[1]] = df
+            try:
+                df = pd.read_csv(z.open(n), usecols=required)
+                df["published_date"] = pd.to_datetime(df["published_date"], errors="coerce")
+                for col in required[1:]:
+                    df[col] = pd.to_numeric(df[col], errors="coerce")
+                df = df.replace([float("inf"), float("-inf")], float("nan")).dropna(subset=required)
+                df = df[(df[["close", "high", "low"]] > 0).all(axis=1) &
+                        (df[["traded_quantity", "traded_amount"]] >= 0).all(axis=1) &
+                        (df.high >= df.low)]
+                df = df.drop_duplicates("published_date", keep="last").sort_values("published_date")
+                if len(df) >= 60: frames[m[1]] = df
+            except (ValueError, KeyError, pd.errors.ParserError) as exc:
+                log.warning("Skipping invalid price file %s: %s", n, exc)
     if not frames: raise ValueError("No price files found in the download")
     latest = max(pd.to_datetime(f.published_date.iloc[-1]) for f in frames.values())
     stocks, history = {}, {}
@@ -80,12 +97,12 @@ def load(blob):
         if stale or df.traded_amount.tail(20).mean() < 500_000: continue  # delisted or illiquid
         info, history[sym] = analyse(df)
         stocks[sym] = {"symbol": sym, "sector": SECTOR_OF.get(sym, "Unclassified"), **info}
-    STOCKS.clear(); STOCKS.update(stocks)
-    HISTORY.clear(); HISTORY.update(history)
-    META["date"] = str(latest.date())
+    if not stocks:
+        raise ValueError("No eligible stocks found in the download")
+    return {"date": str(latest.date()), "stocks": stocks, "history": history}
 
 if CACHE.exists():
-    try: load(CACHE.read_bytes())
+    try: SNAPSHOT = load(CACHE.read_bytes())
     except Exception as e: print("Cache ignored:", e)
 
 @app.get("/")
@@ -94,28 +111,63 @@ def home(): return FileResponse(BASE / "static" / "index.html")
 @app.get("/extra.js")
 def extra(): return FileResponse(BASE / "static" / "extra.js")
 
+def authorize(request: Request, action: str):
+    token = os.getenv("NEPSE_API_TOKEN", "")
+    supplied = request.headers.get("X-API-Token", "")
+    if not token:
+        raise HTTPException(503, "Set NEPSE_API_TOKEN to enable sync and AI")
+    if not hmac.compare_digest(token, supplied):
+        raise HTTPException(401, "Invalid API token")
+    origin = request.headers.get("origin")
+    if origin and urlsplit(origin).netloc != request.headers.get("host"):
+        raise HTTPException(403, "Cross-origin request denied")
+    now = time.monotonic()
+    # Per-process safety limit; use a shared limiter behind a multi-worker deployment.
+    with rate_lock:
+        recent = [t for t in requests_seen.get(action, []) if now - t < 60]
+        if len(recent) >= (2 if action == "sync" else 10):
+            raise HTTPException(429, "Too many requests; try again later")
+        requests_seen[action] = recent + [now]
+
 @app.post("/api/sync")
-def sync():
+def sync(request: Request):
+    global SNAPSHOT
+    authorize(request, "sync")
     if not lock.acquire(blocking=False): raise HTTPException(409, "Sync already running")
     try:
         r = httpx.get(ZIP_URL, timeout=120, follow_redirects=True); r.raise_for_status()
-        load(r.content); CACHE.write_bytes(r.content)
-    except Exception as e:
-        raise HTTPException(502, f"Sync failed: {e}")
+        snapshot = load(r.content)
+        with tempfile.NamedTemporaryFile(dir=BASE, delete=False) as tmp:
+            tmp_path = Path(tmp.name)
+            try:
+                tmp.write(r.content)
+                tmp.flush()
+                os.fsync(tmp.fileno())
+                os.replace(tmp_path, CACHE)
+            finally:
+                tmp_path.unlink(missing_ok=True)
+        SNAPSHOT = snapshot
+    except Exception:
+        log.exception("Sync failed")
+        raise HTTPException(502, "Sync failed; check server logs")
     finally: lock.release()
-    return {**META, "count": len(STOCKS)}
+    return {"date": SNAPSHOT["date"], "count": len(SNAPSHOT["stocks"])}
 
 @app.get("/api/market")
-def market(): return {**META, "stocks": list(STOCKS.values())}
+def market():
+    snapshot = SNAPSHOT
+    return {"date": snapshot["date"], "stocks": list(snapshot["stocks"].values())}
 
 @app.get("/api/stock/{sym}")
 def stock(sym: str):
     sym = sym.upper()
-    if sym not in STOCKS: raise HTTPException(404, "Unknown symbol")
-    return {**STOCKS[sym], "history": HISTORY[sym]}
+    snapshot = SNAPSHOT
+    if sym not in snapshot["stocks"]: raise HTTPException(404, "Unknown symbol")
+    return {**snapshot["stocks"][sym], "history": snapshot["history"][sym]}
 
-@app.get("/api/ai/{sym}")
-def ai(sym: str, lang: str = "en"):
+@app.post("/api/ai/{sym}")
+def ai(sym: str, request: Request, lang: str = "en"):
+    authorize(request, "ai")
     s = stock(sym); key = os.getenv("ANTHROPIC_API_KEY")
     if not key: raise HTTPException(503, "Set ANTHROPIC_API_KEY to enable AI commentary")
     facts = {k: s[k] for k in ("symbol","sector","price","rsi","score","signal","stop","target")}
@@ -127,8 +179,9 @@ def ai(sym: str, lang: str = "en"):
     try:
         r = httpx.post("https://api.anthropic.com/v1/messages", timeout=60,
             headers={"x-api-key": key, "anthropic-version": "2023-06-01"},
-            json={"model": "claude-haiku-5-5", "max_tokens": 1000, "messages": [{"role": "user", "content": prompt}]})
+            json={"model": os.getenv("ANTHROPIC_MODEL", "claude-haiku-4-5"), "max_tokens": 1000, "messages": [{"role": "user", "content": prompt}]})
         r.raise_for_status()
         return {"text": "".join(b.get("text", "") for b in r.json()["content"])}
-    except Exception as e:
-        raise HTTPException(502, f"AI request failed: {e}")
+    except Exception:
+        log.exception("AI request failed")
+        raise HTTPException(502, "AI request failed; check server logs")

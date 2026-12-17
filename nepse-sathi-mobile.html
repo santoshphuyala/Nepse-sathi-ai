@@ -47,10 +47,13 @@ const esc=x=>String(x??'').replace(/[&<>"]/g,c=>'&#'+c.charCodeAt(0)+';');
 const rs=x=>'रु '+Math.round(x).toLocaleString('en-IN');
 async function getEvents(){
  const j=f=>fetch(FEED+f+'.json').then(r=>{if(!r.ok)throw 0;return r.json()});
- const [dv,dis,msg,up,old]=await Promise.all(['dividend/history','notify/disclosures','notify/exchange_messages','ipo/upcoming','ipo/old'].map(j));
+ const results=await Promise.allSettled(['dividend/history','notify/disclosures','notify/exchange_messages','ipo/upcoming','ipo/old'].map(j));
+ if(results.every(x=>x.status==='rejected'))throw Error('All notice feeds failed');
+ const [dv,dis,msg,up,old]=results.map((x,i)=>x.status==='fulfilled'?x.value:(i===0?{records:[],symbols:[]}:[]));
+ const partial=results.some(x=>x.status==='rejected');
  const note=x=>({s:x.symbol,t:x.title,b:x.body||'',d:(x.publishedAt||'').slice(0,10)}),all=[...dis,...msg].map(note).sort((a,b)=>b.d.localeCompare(a.d));
  const ipo=x=>({s:'',t:x.company,b:x.full_text,d:x.announcement_date});
- EV={div:dv.records.map(r=>({s:dv.symbols[r[0]],t:`${T('Bonus','बोनस')} ${r[1]||0}% · ${T('Cash','नगद')} ${r[2]||0}%`,b:`FY ${r[6]} · ${T('Book close','बुक क्लोज')}: ${r[5]||'—'}`,d:r[4]||''})).sort((a,b)=>b.d.localeCompare(a.d)),
+ EV={partial,div:dv.records.map(r=>({s:dv.symbols[r[0]],t:`${T('Bonus','बोनस')} ${r[1]||0}% · ${T('Cash','नगद')} ${r[2]||0}%`,b:`FY ${r[6]} · ${T('Book close','बुक क्लोज')}: ${r[5]||'—'}`,d:r[4]||''})).sort((a,b)=>b.d.localeCompare(a.d)),
   agm:all.filter(x=>/\b(AGM|SGM)\b|General Meeting/i.test(x.t)&&!/minute/i.test(x.t)),
   right:all.filter(x=>/right share/i.test(x.t+x.b)),
   ipo:[...up.map(ipo),...old.map(ipo)]}}
@@ -58,7 +61,7 @@ function events(v){
  if(!EV){v.innerHTML=`<p>${T('Loading notices…','सूचना ल्याउँदै…')}</p>`;getEvents().then(render).catch(()=>v.innerHTML=`<p>${T('Could not load notices. Check internet and reopen this tab.','सूचना ल्याउन सकिएन।')}</p>`);return}
  const mine=[...get('port'),...get('paper').hold||[]].map(h=>h.s),today=new Date().toISOString().slice(0,10);
  const list=EV[kind].slice().sort((a,b)=>mine.includes(b.s)-mine.includes(a.s)).slice(0,40);
- v.innerHTML=`<div class="chips">${[['div','Dividend & bonus','लाभांश/बोनस'],['agm','AGM/SGM','साधारण सभा'],['right','Right share','हकप्रद'],['ipo','IPO','आईपीओ']].map(k=>`<button data-k="${k[0]}" class="${kind==k[0]?'on':''}">${T(k[1],k[2])}</button>`).join('')}</div><div class="box">${list.map(x=>{
+ v.innerHTML=`${EV.partial?`<p>${T('Some notice feeds are unavailable; results are incomplete.','केही सूचना स्रोत उपलब्ध छैनन्।')}</p>`:''}<div class="chips">${[['div','Dividend & bonus','लाभांश/बोनस'],['agm','AGM/SGM','साधारण सभा'],['right','Right share','हकप्रद'],['ipo','IPO','आईपीओ']].map(k=>`<button data-k="${k[0]}" class="${kind==k[0]?'on':''}">${T(k[1],k[2])}</button>`).join('')}</div><div class="box">${list.map(x=>{
   const bc=x.b.match(/Book Clos\w* Date:\s*(\d+)\/(\d+)\/(\d{4})/i),iso=bc?`${bc[3]}-${bc[1].padStart(2,0)}-${bc[2].padStart(2,0)}`:(x.b.match(/(?:Book close|बुक क्लोज): (\d{4}-\d\d-\d\d)/)||[])[1];
   return `<div class="row" ${data.some(s=>s.symbol==x.s)?`data-s="${esc(x.s)}"`:''}><div><b>${esc(x.s)} ${mine.includes(x.s)?'⭐':''} ${iso>=today?'🔔':''}</b><div>${esc(x.t)}</div><small>${esc(bs(x.d))} · ${esc(bsText(x.b.slice(0,220)))}</small></div></div>`}).join('')||`<p>${T('No notices found','सूचना छैन')}</p>`}</div><p><small>⭐ ${T('you hold it','तपाईंसँग छ')} · 🔔 ${T('book close is coming','बुक क्लोज आउँदै')}. ${T('Confirm on NEPSE before acting.','निर्णय अघि नेप्सेमा पुष्टि गर्नुहोस्।')}</small></p>`}
 function acct(){const a=get('paper');return a.hold?a:{cash:1000000,hold:[],log:[]}}
@@ -71,7 +74,7 @@ function paper(v){
  <p class="bar"><button id="wi" class="on">${T('Run what-if','विश्लेषण')}</button><button id="pb">${T('Paper buy','किन्ने')}</button><button id="pso">${T('Paper sell','बेच्ने')}</button><button id="rst">${T('Reset','रिसेट')}</button></p><div id="out"></div>
  <div class="box">${a.hold.map(h=>`<div class="row"><b>${h.s}</b><span>${h.q} @ ${h.p.toFixed(1)}</span></div>`).join('')||`<p><small>${T('No paper holdings yet','अभ्यास सेयर छैन')}</small></p>`}${a.log.slice(-8).reverse().map(x=>`<div><small>${esc(x)}</small></div>`).join('')}</div>`;
  const n=id=>Math.max(0,+$('#'+id).value||0),sym=()=>$('#sy').value.trim().toUpperCase(),pick=()=>{const s=data.find(x=>x.symbol==sym()),q=Math.floor(n('qt'));if(!s||!q){alert(T('Enter a valid symbol and units. Sync prices first.','सही सिम्बोल र कित्ता भर्नुहोस्।'));return}return[s,q]};
- $('#wi').onclick=()=>{const p=pick();if(!p)return;const[s,q]=p,b=n('bo')/100,r=n('rt')/100,buy=q*s.price,cost=buy+fees(buy,n('br')),units=q*(1+b+r),extra=q*r*100,adj=(s.price+r*100)/(1+b+r),div=q*n('dv')*.95-q*b*100*.05;
+ $('#wi').onclick=async()=>{const p=pick();if(!p)return;let[s,q]=p;try{s=await api('/api/stock/'+encodeURIComponent(s.symbol))}catch(e){alert(T('Could not load price history.','मूल्य इतिहास ल्याउन सकिएन।'));return}const b=n('bo')/100,r=n('rt')/100,buy=q*s.price,cost=buy+fees(buy,n('br')),units=q*(1+b+r),extra=q*r*100,adj=(s.price+r*100)/(1+b+r),div=q*n('dv')*.95-q*b*100*.05;
   const line=(l,px)=>{const sale=units*px,net=sale-fees(sale,n('br')),gain=net-cost-extra,final=gain-Math.max(gain,0)*n('cg')/100+div;return `<div class="row"><div>${l}<br><small>@ ${px.toFixed(1)}</small></div><b class="${final<0?'dn':'up'}">${rs(final)} (${(final/(cost+extra)*100).toFixed(1)}%)</b></div>`};
   const old=s.history||[],past=[20,60].filter(d=>old.length>d).map(d=>`<div class="row"><div>${T(`If bought ${d} trading days ago`,`${d} कारोबार दिन अघि किनेको भए`)}</div><b>${((s.price/old.at(-1-d).c-1)*100).toFixed(1)}%</b></div>`).join('');
   $('#out').innerHTML=`<div class="box"><p><small>${T('Invest','लगानी')} ${rs(cost+extra)} · ${units.toFixed(0)} ${T('units','कित्ता')} · ${T('adjusted price','समायोजित मूल्य')} ${adj.toFixed(1)}</small></p>${[-20,-10,-5,0,5,10,20].map(c=>line(`${c>0?'+':''}${c}%`,adj*(1+c/100))).join('')}${line(T('Stop-loss','घाटा सीमा'),s.stop*adj/s.price)}${line(T('Target','लक्ष्य'),s.target*adj/s.price)}${n('ex')?line(T('My exit','मेरो मूल्य'),n('ex')):''}${past}</div>`};
@@ -131,12 +134,6 @@ function parse(text){const m=new Map();
  for(const l of text.trim().split('\n').slice(1)){const f=l.split(',');const r={d:f[0],h:+f[2],l:+f[3],c:+f[4],v:+f[6]||0,a:+f[7]||0};
   if(r.h>0&&r.l>0&&r.c>0)m.set(r.d,r)}
  return [...m.values()].sort((a,b)=>a.d<b.d?-1:1)}
-function adjust(r,bonus){const f={},ratio=r.map((x,i)=>i?x.c/r[i-1].c:1);
- for(const [book,pct] of bonus||[]){const drop=pct/(100+pct),t=Date.parse(book);let best=0;
-  r.forEach((x,i)=>{const g=(Date.parse(x.d)-t)/864e5;if(i&&g>=-10&&g<=5&&(!best||Math.abs(ratio[i]-1+drop)<Math.abs(ratio[best]-1+drop)))best=i});
-  if(best&&ratio[best]<1-drop/2)f[best]=1-drop}
- ratio.forEach((v,i)=>{if(v<.85&&!f[i])f[i]=v});
- let m=1;for(let i=r.length-1;i>=0;i--){const x=r[i];x.c*=m;x.h*=m;x.l*=m;if(f[i])m*=f[i]}return r}
 function analyse(sym,r){
  const c=r.map(x=>x.c),n=c.length,price=c[n-1],s20=sma(c,20),s50=sma(c,50),diff=c.slice(1).map((x,i)=>x-c[i]);
  const g=ema(diff.map(d=>Math.max(d,0)),1/14).at(-1),ls=ema(diff.map(d=>Math.max(-d,0)),1/14).at(-1),rsi=g+ls?100*g/(g+ls):50;
@@ -156,7 +153,7 @@ function analyse(sym,r){
   stop:+(price-2*atr).toFixed(1),target:+(price+3*atr).toFixed(1),why,
   history:r.slice(-120).map((x,i)=>{const j=n-Math.min(n,120)+i;return{d:x.d,c:x.c,s:s20[j],l:s50[j]}})}}
 let CACHE={date:null,stocks:[]};
-try{CACHE=JSON.parse(localStorage.getItem('cache'))||CACHE}catch{}
+try{CACHE=JSON.parse(localStorage.getItem('cache_unadjusted_v1'))||CACHE}catch{}
 async function download(){
  const res=await fetch('https://api.github.com/repos/Aabishkar2/nepse-data/contents/data/company-wise');
  const list=res.ok?await res.json():"ACLBSL ADBL AHL AHPC AKJCL AKPL ALBSL ALICL ANLB APHL API AVYAN BANDIPUR BARUN BBC BEDC BFC BGWT BHCL BHDC BHL BHPL BJHL BNHC BNT BOKL BPCL BUNGAL CBBL CBL CCBL CFCL CFL CGH CHCL CHDC CHL CIT CITY CKHL CLI CMB CORBL CREST CSY CYCL CZBIL DDBL DHEL DHPL DLBS DOLTI DORDI EBL EDBL EHPL ENL FMDBL FOWAD GBBL GBIME GBLBS GCIL GFCL GHL GILB GLBSL GLH GLICL GMFBS GMFIL GMLI GRDBL GSY GUFL GVL HATHY HBL HDHPC HDL HEI HEIP HFIN HHL HIDCL HIDCLP HIMSTAR HLBSL HLI HLICF HPPL HRL HURJA ICFC IGI IHL ILBS ILI JBBL JBLB JFL JHAPA JLI JOSHI JSLBB KBL KBSH KDBY KDL KEF KHPL KKHC KMCDB KPCL KRBL KSBBL KSY LBBL LBL LEC LICN LLBS LSL LUK MABEL MAKAR MANDU MATRI MBJC MBL MBLEF MCHL MDB MEGA MEHL MEL MEN MERO MFIL MHCL MHL MHNL MKCL MKHC MKHL MKJC MLBBL MLBL MLBS MLBSL MMKJL MNBBL MPFL MSHL MSLB NABBC NABIL NADEP NBB NBL NCCB NESDO NFS NGPL NHDL NHPC NIB NIBLGF NIBLSTF NICA NICBF NICFC NICL NICLBSL NICSF NIFRA NIFRAGED NIL NIMB NIMBPO NLG NLIC NLICL NMB NMBMF NMFBS NMIC NMLBBL NRIC NRM NRN NSY NTC NUBL NWCL NYADI OHL OMPL PCBL PCIL PFL PHCL PLI PLIC PMHPL PMLI PPCL PPL PRIN PROFL PRSF PRVU PSF PURE RADHI RAWA RBCL RBCLPO RFPL RHGCL RHPC RHPL RIDI RLEL RLFL RLI RNLI RRHP RSDC RSML RSY RURU SABBL SADBL SAGAR SAGF SAHAS SAIL SALICO SANIMA SANVI SAPDBL SARBTM SBCF SBI SBL SCB SCBD SEF SFCL SFEF SFMF SGHC SGIC SHBL SHEL SHINE SHINED SHIVM SHL SHLB SHPC SICL SIFC SIKLES SINDU SIPD SJCL SJLIC SKBBL SKHEL SKHL SLBBL SLBBLP SLBSL SLCF SLI SLICL SMATA SMB SMFBS SMH SMHL SMJC SMPDA SNLI SNORL SOHL SONA SOPL SPC SPDL SPHL SPIL SPL SRBL SRLI SSHL STC SWASTIK SWBBL SWMF SYPNL TAMOR TPC TPKHL TRH TSHL TTL TVCL UAIL UHEWA ULBSL ULHC ULI UMHL UMRH UNHPL UNL UNLB UPCL UPPER USHEC USHL USLB VLBS VLUCL WNLB YMHL".split(' ').map(n=>({name:n+'.csv',download_url:'https://raw.githubusercontent.com/Aabishkar2/nepse-data/main/data/company-wise/'+n+'.csv'}));
@@ -165,12 +162,10 @@ async function download(){
   try{const x=await fetch(f.download_url);if(!x.ok)throw 0;const r=parse(await x.text());if(r.length>=60)got.push([f.name.slice(0,-4),r])}catch{fail++}
   const b=document.querySelector('#sync');if(b)b.textContent=`${i}/${files.length}`}}));
  if(!got.length||fail>files.length*.1)throw Error('Download failed. Check your internet connection.');
- const dv=await (await fetch('https://raw.githubusercontent.com/Shubhamnpk/yonepse/main/data/dividend/history.json')).json(),B={};
- for(const x of dv.records)if(x[5]&&+x[1]>=1)(B[dv.symbols[x[0]]]=B[dv.symbols[x[0]]]||[]).push([x[5],+x[1]]);
  const date=got.map(x=>x[1].at(-1).d).sort().at(-1);
- const stocks=got.filter(([,r])=>(Date.parse(date)-Date.parse(r.at(-1).d))/864e5<=10&&mean(r.slice(-20).map(x=>x.a))>=5e5).map(([k,r])=>analyse(k,adjust(r,B[k])));
+ const stocks=got.filter(([,r])=>(Date.parse(date)-Date.parse(r.at(-1).d))/864e5<=10&&mean(r.slice(-20).map(x=>x.a))>=5e5).map(([k,r])=>analyse(k,r));
  CACHE={date,stocks};
- try{localStorage.setItem('cache',JSON.stringify(CACHE))}catch{}}
+ try{localStorage.setItem('cache_unadjusted_v1',JSON.stringify(CACHE))}catch{}}
 async function api(u){
  if(u=='/api/sync')return download();
  if(u=='/api/market')return CACHE;
@@ -180,6 +175,7 @@ const row=(s,x='')=>`<div class="row" data-s="${s.symbol}"><div><b>${s.symbol}</
 <div style="text-align:right">रु ${s.price}<br><span class="${s.change<0?'dn':'up'}">${s.change>0?'+':''}${s.change}%</span></div></div>`;
 function render(){
  $('#meta').textContent=date?T(`Prices as of ${bs(date)}, ${data.length} active shares`,`${bs(date)} सम्मको मूल्य, ${data.length} सेयर`):T('No data yet. Press Sync prices.','डाटा छैन। सिंक थिच्नुहोस्।');
+ if(date && (Date.now()-Date.parse(date+'T00:00:00Z'))/864e5>5)$('#meta').textContent+=T(' ⚠ Data may be stale (over 5 calendar days); check market holidays.',' ⚠ डाटा पुरानो हुन सक्छ; बिदा जाँच्नुहोस्।');
  $('#sync').textContent=T('Sync prices','मूल्य सिंक');$('#lang').textContent=T('नेपाली','English');
  $('#note').textContent=T('Technical signals only, not investment advice. Prices are not adjusted for bonus or right shares.','यो प्राविधिक संकेत मात्र हो, लगानी सल्लाह होइन। बोनस/हकप्रद समायोजन गरिएको छैन।');
  $('nav').innerHTML=[['picks','Top picks','उत्कृष्ट'],['all','All shares','सबै'],['port','Portfolio','पोर्टफोलियो'],['ev','Alerts','सूचना'],['paper','Paper','अभ्यास']].map(t=>`<button data-t="${t[0]}" class="${tab==t[0]?'on':''}">${T(t[1],t[2])}</button>`).join('');

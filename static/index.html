@@ -47,12 +47,13 @@ const $=s=>document.querySelector(s);let data=[],tab='picks',ne=false,date=null,
 const T=(e,n)=>ne?n:e, SIG={BUY:'किन्ने',SELL:'बेच्ने',HOLD:'राख्ने'}, sig=s=>ne?SIG[s]:s;
 const get=k=>{try{return JSON.parse(localStorage.getItem(k))||[]}catch{return[]}};
 const put=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch{}};
-async function api(u,o){const r=await fetch(u,o),j=await r.json();if(!r.ok)throw Error(j.detail);return j}
+async function api(u,o={}){if(o.method==='POST'){let token=sessionStorage.getItem('nepse_token');if(!token){token=prompt('Enter NEPSE_API_TOKEN');if(!token)throw Error('Token required');sessionStorage.setItem('nepse_token',token)}o.headers={...o.headers,'X-API-Token':token}}const r=await fetch(u,o),j=await r.json();if(r.status===401)sessionStorage.removeItem('nepse_token');if(!r.ok)throw Error(j.detail);return j}
 async function load(){const j=await api('/api/market');data=j.stocks;date=j.date;render()}
 const row=(s,x='')=>`<div class="row" data-s="${s.symbol}"><div><b>${s.symbol}</b><br><small>${x||sig(s.signal)+' · '+T('score ','अंक ')+s.score}</small></div>
 <div style="text-align:right">रु ${s.price}<br><span class="${s.change<0?'dn':'up'}">${s.change>0?'+':''}${s.change}%</span></div></div>`;
 function render(){
  $('#meta').textContent=date?T(`Prices as of ${date}, ${data.length} active shares`,`${date} सम्मको मूल्य, ${data.length} सेयर`):T('No data yet. Press Sync prices.','डाटा छैन। सिंक थिच्नुहोस्।');
+ if(date && (Date.now()-Date.parse(date+'T00:00:00Z'))/864e5>5)$('#meta').textContent+=T(' ⚠ Data may be stale (over 5 calendar days); check market holidays.',' ⚠ डाटा पुरानो हुन सक्छ; बिदा जाँच्नुहोस्।');
  $('#sync').textContent=T('Sync prices','मूल्य सिंक');$('#lang').textContent=T('नेपाली','English');
  $('#note').textContent=T('Technical signals only, not investment advice. Prices are not adjusted for bonus or right shares.','यो प्राविधिक संकेत मात्र हो, लगानी सल्लाह होइन। बोनस/हकप्रद समायोजन गरिएको छैन।');
  $('nav').innerHTML=[['picks','Top picks','उत्कृष्ट'],['all','All shares','सबै'],['port','Portfolio','पोर्टफोलियो'],['ev','Alerts','सूचना'],['paper','Paper','अभ्यास']].map(t=>`<button data-t="${t[0]}" class="${tab==t[0]?'on':''}">${T(t[1],t[2])}</button>`).join('');
@@ -84,7 +85,7 @@ async function open_(sym){
  d.innerHTML=`<button id="x">${T('Close','बन्द')}</button><h2>${s.symbol} · रु ${s.price} · ${sig(s.signal)}</h2><canvas></canvas><small>${T('Price (blue), 20-day (green), 50-day (red)','मूल्य (नीलो), २० दिन (हरियो), ५० दिन (रातो)')}: ${s.history[0].d} – ${date}</small>
  <p>${T('Stop-loss','घाटा सीमा')} <b class="dn">${s.stop}</b> · ${T('Target','लक्ष्य')} <b class="up">${s.target}</b></p><ul>${s.why.map(w=>`<li class="${w.good?'up':'dn'}">${ne?w.ne:w.en}</li>`).join('')}</ul><button id="ask">${T('Ask AI','AI लाई सोध्नुहोस्')}</button><p id="ai"></p>`;
  d.showModal();$('#x').onclick=()=>d.close();
- $('#ask').onclick=async()=>{const o=$('#ai');o.textContent='…';try{o.textContent=(await api(`/api/ai/${sym}?lang=${ne?'ne':'en'}`)).text}catch(e){o.textContent=e.message}};
+ $('#ask').onclick=async()=>{const o=$('#ai');o.textContent='…';try{o.textContent=(await api(`/api/ai/${sym}?lang=${ne?'ne':'en'}`,{method:'POST'})).text}catch(e){o.textContent=e.message}};
  const c=d.querySelector('canvas'),g=c.getContext('2d'),W=c.width=c.clientWidth*2,H=c.height=440,h=s.history;
  const all=h.flatMap(p=>[p.c,p.s,p.l]).filter(x=>x!=null),lo=Math.min(...all),hi=Math.max(...all),y=v=>H-30-(v-lo)/(hi-lo||1)*(H-60);
  [['c','#4a6cf7'],['s','#12a366'],['l','#e0345a']].forEach(([k,col])=>{g.beginPath();g.strokeStyle=col;g.lineWidth=k=='c'?5:2;let on=false;
@@ -100,5 +101,5 @@ document.onclick=e=>{const t=e.target;
 $('#lang').onclick=()=>{ne=!ne;render()};
 $('#sync').onclick=async e=>{const b=e.target;b.disabled=true;b.textContent=T('Syncing…','सिंक हुँदै…');
  try{await api('/api/sync',{method:'POST'});await load()}catch(x){alert(x.message);render()}b.disabled=false};
-load();
+load().catch(e=>{$('#meta').textContent='Could not load market data: '+e.message});
 </script></body></html>

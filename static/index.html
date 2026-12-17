@@ -1,0 +1,104 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>NEPSE Sathi</title>
+<link href="https://fonts.googleapis.com/css2?family=Mukta:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#f1f3fa;--card:#fff;--ink:#141c3f;--mut:#626a8a;--line:#dde1ef;--brand:#22307a;--up:#087a4b;--dn:#c4173c;color-scheme:light}
+@media(prefers-color-scheme:dark){:root{--bg:#0e1330;--card:#171e42;--ink:#eef0fb;--mut:#a2a9cc;--line:#2c356a;--brand:#2b3a94;--up:#3fd391;--dn:#ff6b86;color-scheme:dark}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Mukta,system-ui,sans-serif}
+header{background:var(--brand);color:#fff;padding:18px 16px 22px;border-bottom:5px solid #c4173c}
+.wrap{max-width:900px;margin:auto}h1{margin:0;font-size:2rem;font-weight:800}h2{margin:22px 0 8px;font-size:1.15rem}
+.bar,nav{display:flex;gap:8px;flex-wrap:wrap;align-items:center}main{padding:12px 16px 40px}
+button,input,select{font:inherit;padding:8px 14px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--ink)}
+button{cursor:pointer;font-weight:600}button.on{background:var(--brand);color:#fff}
+.grid{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(280px,1fr))}
+.box{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:4px 12px}
+.row{display:flex;justify-content:space-between;gap:8px;padding:8px 0;border-bottom:1px solid var(--line);cursor:pointer}
+.row:last-child{border:0}.up{color:var(--up)}.dn{color:var(--dn)}small{color:var(--mut)}
+dialog{width:min(640px,96vw);max-height:92vh;border:0;border-radius:14px;background:var(--card);color:var(--ink);padding:16px}
+canvas{width:100%;height:220px}#ai{white-space:pre-wrap}
+
+header{position:sticky;top:0;z-index:5;padding:calc(10px + env(safe-area-inset-top)) 16px 10px;border-bottom-width:4px}
+header .wrap{display:flex;justify-content:space-between;align-items:center;gap:10px}
+header h1{font-size:1.5rem;line-height:1.2}#meta{font-size:.85rem;opacity:.85}
+header button{padding:6px 12px;background:#ffffff1f;color:#fff;border-color:#ffffff55;white-space:nowrap}
+main{padding-bottom:calc(96px + env(safe-area-inset-bottom))}
+input{min-width:0;font-size:16px}#q{width:100%}button{min-height:44px}
+nav{position:fixed;left:0;right:0;bottom:0;z-index:5;flex-wrap:nowrap;background:var(--card);border-top:1px solid var(--line);padding:8px 12px calc(8px + env(safe-area-inset-bottom))}
+nav button{flex:1;border:0}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:4px 0 12px}
+.stats div{background:var(--card);border-radius:12px;padding:10px;text-align:center;border:1px solid var(--line)}
+.stats b{display:block;font-size:1.5rem;line-height:1.2}
+.chips{display:flex;gap:8px;overflow-x:auto;padding-bottom:6px;scrollbar-width:none}
+.chips button{white-space:nowrap;border-radius:99px}
+.box{border-radius:16px;box-shadow:0 3px 12px #141c3f12}.box h2{margin:8px 0 2px}
+.row{align-items:center;padding:12px 0}
+dialog::backdrop{background:#080b1ccc}
+@media(max-width:600px){dialog{width:100%;max-width:100%;margin:auto 0 0;border-radius:20px 20px 0 0;padding-bottom:calc(20px + env(safe-area-inset-bottom))}}
+@media(min-width:700px){nav{position:static;border:0;background:none;padding:0 0 12px}nav button{flex:0 0 auto;border:1px solid var(--line)}}
+nav button{padding:6px 2px;font-size:.9rem}.form{display:grid;grid-template-columns:1fr 1fr;gap:8px}.form input{width:100%}
+</style></head><body>
+<header><div class="wrap"><div><h1>NEPSE Sathi</h1><div id="meta">No data yet</div></div>
+<div class="bar"><button id="sync">Sync prices</button><button id="lang">नेपाली</button></div></div></header>
+<main class="wrap"><nav></nav><div id="view"></div><p><small id="note"></small></p></main>
+<dialog></dialog>
+<script src="/extra.js"></script>
+<script>
+const $=s=>document.querySelector(s);let data=[],tab='picks',ne=false,date=null,sec='';
+const T=(e,n)=>ne?n:e, SIG={BUY:'किन्ने',SELL:'बेच्ने',HOLD:'राख्ने'}, sig=s=>ne?SIG[s]:s;
+const get=k=>{try{return JSON.parse(localStorage.getItem(k))||[]}catch{return[]}};
+const put=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch{}};
+async function api(u,o){const r=await fetch(u,o),j=await r.json();if(!r.ok)throw Error(j.detail);return j}
+async function load(){const j=await api('/api/market');data=j.stocks;date=j.date;render()}
+const row=(s,x='')=>`<div class="row" data-s="${s.symbol}"><div><b>${s.symbol}</b><br><small>${x||sig(s.signal)+' · '+T('score ','अंक ')+s.score}</small></div>
+<div style="text-align:right">रु ${s.price}<br><span class="${s.change<0?'dn':'up'}">${s.change>0?'+':''}${s.change}%</span></div></div>`;
+function render(){
+ $('#meta').textContent=date?T(`Prices as of ${date}, ${data.length} active shares`,`${date} सम्मको मूल्य, ${data.length} सेयर`):T('No data yet. Press Sync prices.','डाटा छैन। सिंक थिच्नुहोस्।');
+ $('#sync').textContent=T('Sync prices','मूल्य सिंक');$('#lang').textContent=T('नेपाली','English');
+ $('#note').textContent=T('Technical signals only, not investment advice. Prices are not adjusted for bonus or right shares.','यो प्राविधिक संकेत मात्र हो, लगानी सल्लाह होइन। बोनस/हकप्रद समायोजन गरिएको छैन।');
+ $('nav').innerHTML=[['picks','Top picks','उत्कृष्ट'],['all','All shares','सबै'],['port','Portfolio','पोर्टफोलियो'],['ev','Alerts','सूचना'],['paper','Paper','अभ्यास']].map(t=>`<button data-t="${t[0]}" class="${tab==t[0]?'on':''}">${T(t[1],t[2])}</button>`).join('');
+ const v=$('#view');
+ if(tab=='picks'){
+  const secs=[...new Set(data.map(s=>s.sector))].filter(x=>x!='Unclassified').sort();
+  if(!secs.includes(sec))sec='';
+  const n=f=>data.filter(f).length, stat=(x,l,k)=>`<div><b class="${k}">${x}</b><small>${l}</small></div>`;
+  const top=data.length?`<div class="stats">${stat(n(s=>s.change>0),T('Rising','बढेका'),'up')}${stat(n(s=>s.change<0),T('Falling','घटेका'),'dn')}${stat(n(s=>s.signal=='BUY'),T('Buy signals','किन्ने संकेत'),'up')}</div><div class="chips">${['',...secs].map(c=>`<button data-c="${c}" class="${sec==c?'on':''}">${c||T('All sectors','सबै क्षेत्र')}</button>`).join('')}</div>`:`<div class="box"><p>${T('Press Sync prices to download the latest data.','ताजा डाटा ल्याउन मूल्य सिंक थिच्नुहोस्।')}</p></div>`;
+  v.innerHTML=top+secs.filter(c=>!sec||c==sec).map(c=>{const a=data.filter(s=>s.sector==c).sort((a,b)=>b.score-a.score);
+   const list=(l,t,k)=>`<div class="box"><h2 class="${k}">${t}</h2>${l.slice(0,5).map(s=>row(s)).join('')||`<p><small>${T('No clear signal today','आज स्पष्ट संकेत छैन')}</small></p>`}</div>`;
+   return `<h2>${c}</h2><div class="grid">${list(a.filter(s=>s.signal=='BUY'),T('Buy','किन्ने'),'up')}${list(a.filter(s=>s.signal=='SELL').reverse(),T('Sell','बेच्ने'),'dn')}</div>`}).join('');
+ }else if(tab=='all'){
+  v.innerHTML=`<p><input id="q" placeholder="${T('Search symbol','सिम्बोल खोज्नुहोस्')}"></p><div class="box" id="list"></div>`;
+  const f=()=>$('#list').innerHTML=data.filter(s=>s.symbol.includes($('#q').value.toUpperCase())).sort((a,b)=>b.score-a.score).map(s=>row(s)).join('');
+  $('#q').oninput=f;f();
+ }else if(tab=='ev')events(v);else if(tab=='paper')paper(v);else{
+  v.innerHTML=`<p class="bar"><input id="ps" placeholder="Symbol" size="8"><input id="pq" type="number" placeholder="${T('Units','कित्ता')}" style="width:100px"><input id="pp" type="number" placeholder="${T('Buy price','खरिद मूल्य')}" style="width:120px"><button id="add">${T('Add holding','थप्नुहोस्')}</button></p><div class="box">${get('port').map((h,i)=>{
+   const s=data.find(x=>x.symbol==h.s);if(!s)return `<div class="row">${h.s}: ${T('no current data','डाटा छैन')}<button data-del="${i}">✕</button></div>`;
+   const p=(s.price/h.p-1)*100;
+   const a=p<=-8?T('SELL: 8% stop-loss hit','बेच्नुहोस्: ८% घाटा सीमा'):s.signal=='SELL'?T('SELL: trend is weak','बेच्नुहोस्: कमजोर प्रवृत्ति'):p>=20&&s.rsi>70?T('BOOK PROFIT','नाफा लिनुहोस्'):T('HOLD','राख्नुहोस्');
+   return row(s,`${a} · ${h.q} ${T('units','कित्ता')} · रु ${((s.price-h.p)*h.q).toFixed(0)} (${p.toFixed(1)}%) <button data-del="${i}">✕</button>`)}).join('')||`<p><small>${T('Add a share you own to see when to sell.','कहिले बेच्ने हेर्न आफ्नो सेयर थप्नुहोस्।')}</small></p>`}</div><p><small>${T('Gain/loss excludes broker fees and tax.','नाफा/घाटामा ब्रोकर शुल्क र कर समावेश छैन।')}</small></p>`;
+  $('#add').onclick=()=>{const h={s:$('#ps').value.trim().toUpperCase(),q:+$('#pq').value,p:+$('#pp').value};
+   if(!data.some(x=>x.symbol==h.s)||h.q<=0||h.p<=0)return alert(T('Enter a valid symbol, units and price','सही विवरण भर्नुहोस्'));
+   put('port',[...get('port'),h]);render()};
+ }}
+async function open_(sym){
+ const s=await api('/api/stock/'+sym),d=$('dialog');
+ d.innerHTML=`<button id="x">${T('Close','बन्द')}</button><h2>${s.symbol} · रु ${s.price} · ${sig(s.signal)}</h2><canvas></canvas><small>${T('Price (blue), 20-day (green), 50-day (red)','मूल्य (नीलो), २० दिन (हरियो), ५० दिन (रातो)')}: ${s.history[0].d} – ${date}</small>
+ <p>${T('Stop-loss','घाटा सीमा')} <b class="dn">${s.stop}</b> · ${T('Target','लक्ष्य')} <b class="up">${s.target}</b></p><ul>${s.why.map(w=>`<li class="${w.good?'up':'dn'}">${ne?w.ne:w.en}</li>`).join('')}</ul><button id="ask">${T('Ask AI','AI लाई सोध्नुहोस्')}</button><p id="ai"></p>`;
+ d.showModal();$('#x').onclick=()=>d.close();
+ $('#ask').onclick=async()=>{const o=$('#ai');o.textContent='…';try{o.textContent=(await api(`/api/ai/${sym}?lang=${ne?'ne':'en'}`)).text}catch(e){o.textContent=e.message}};
+ const c=d.querySelector('canvas'),g=c.getContext('2d'),W=c.width=c.clientWidth*2,H=c.height=440,h=s.history;
+ const all=h.flatMap(p=>[p.c,p.s,p.l]).filter(x=>x!=null),lo=Math.min(...all),hi=Math.max(...all),y=v=>H-30-(v-lo)/(hi-lo||1)*(H-60);
+ [['c','#4a6cf7'],['s','#12a366'],['l','#e0345a']].forEach(([k,col])=>{g.beginPath();g.strokeStyle=col;g.lineWidth=k=='c'?5:2;let on=false;
+  h.forEach((p,i)=>{if(p[k]==null)return;g[on?'lineTo':'moveTo'](i/(h.length-1)*W,y(p[k]));on=true});g.stroke()});
+ g.fillStyle='#888';g.font='22px Mukta';g.fillText(hi,4,22);g.fillText(lo,4,H-4);
+}
+document.onclick=e=>{const t=e.target;
+ if(t.dataset.k){kind=t.dataset.k;render()}
+ else if(t.dataset.c!==undefined){sec=t.dataset.c;render()}
+ else if(t.dataset.t){tab=t.dataset.t;render()}
+ else if(t.dataset.del){put('port',get('port').filter((_,i)=>i!=t.dataset.del));render()}
+ else{const r=t.closest('[data-s]');if(r)open_(r.dataset.s)}};
+$('#lang').onclick=()=>{ne=!ne;render()};
+$('#sync').onclick=async e=>{const b=e.target;b.disabled=true;b.textContent=T('Syncing…','सिंक हुँदै…');
+ try{await api('/api/sync',{method:'POST'});await load()}catch(x){alert(x.message);render()}b.disabled=false};
+load();
+</script></body></html>

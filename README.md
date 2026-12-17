@@ -32,4 +32,10 @@ Notices are fetched directly by the browser from [yonepse](https://github.com/Sh
 pip install pytest
 python -m pytest -q
 ```
-Tests use generated price fixtures and mock network calls; they do not require a live data feed. Run `node tests/test_browser.js` for browser-side notice and fee regression tests, and `node --check static/extra.js` for a JavaScript syntax check.
+Tests use generated price fixtures and mock network calls; they do not require a live data feed. Run `node tests/test_browser.js` and `node tests/test_watchlist.js` for calendar, notice, fee, and watchlist regression tests, and `node --check static/extra.js` for a JavaScript syntax check.
+
+## Calendar, language and watchlist
+
+Use the AD/BS button to change displayed dates and notice-filter pickers. The supplied `static/bs-calendar-data.js` covers BS 2000–2199; dates outside that range remain labelled AD. Conversions use calendar dates, not local time. Verify important dates against an authoritative calendar. Language and calendar preferences are stored on the device. Third-party notice text and company-provided content remain in the language of the source.
+
+Use **Watchlist** or the button in a share's details to follow symbols. The list is stored only in this browser. Share sends symbols as text using the device share sheet, clipboard, or a copy prompt; it does not include holdings or account information. The standalone HTML needs the `static/bs-calendar-data.js` and `static/calendar.js` files alongside it.

@@ -113,3 +113,9 @@ def test_ai_requires_token_and_hides_upstream_errors(monkeypatch):
     assert client.post('/api/ai/NABIL').status_code == 401
     r = client.post('/api/ai/NABIL', headers={'X-API-Token': 'test-token'})
     assert r.status_code == 502 and 'secret' not in r.text
+
+
+def test_calendar_assets_served():
+    client = TestClient(main.app)
+    assert 'calendarBSToAD' in client.get('/calendar.js').text
+    assert 'BS_CAL_Y1=2199' in client.get('/bs-calendar-data.js').text

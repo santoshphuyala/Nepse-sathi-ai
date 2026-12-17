@@ -42,6 +42,10 @@ async function dbRecord(){return new Promise((resolve,reject)=>{const r=indexedD
  assert.equal(JSON.parse(writes[2].text).snapshot.omitted,1);
  assert.ok(Buffer.byteLength(writes[2].text)<32*1024*1024);
  localStorage.setItem('large','y'.repeat(33*1024*1024));await backup.run(true);assert.equal(writes.length,4,'changes to omitted data must change the fingerprint');
+ localStorage.removeItem('large');
+ const desktopWrites=[];ctx.NepseDesktop={writeAutomaticBackup:async(name,data)=>desktopWrites.push({name,data})};
+ localStorage.setItem('nepse_auto_backup_config',JSON.stringify({enabled:true,minutes:30,destination:'desktop'}));
+ await backup.run(true);assert.equal(desktopWrites.length,2);assert.match(desktopWrites[0].name,/\.json$/);assert.match(desktopWrites[1].name,/\.xlsx$/);
  // Inject the internal handle store to simulate the browser File System Access API.
  const state=new Map(),files=new Map();
  const handle={queryPermission:async()=> 'granted',getFileHandle:async(name,opts)=>{

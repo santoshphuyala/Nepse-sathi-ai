@@ -1,0 +1,31 @@
+name: Windows setup
+on:
+  workflow_dispatch:
+  push:
+    paths: ['desktop/**', 'nepse-sathi-mobile.html', '.github/workflows/windows-setup.yml']
+  pull_request:
+    paths: ['desktop/**', 'nepse-sathi-mobile.html', '.github/workflows/windows-setup.yml']
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
+      - name: Install desktop dependencies
+        working-directory: desktop
+        run: npm ci
+      - name: Build Windows setup
+        working-directory: desktop
+        run: npm run build:win
+      - uses: actions/upload-artifact@v4
+        with:
+          name: nepse-sathi-windows-setup
+          path: desktop/dist/NEPSE-Sathi-Setup-*.exe
+          if-no-files-found: error
+          retention-days: 14

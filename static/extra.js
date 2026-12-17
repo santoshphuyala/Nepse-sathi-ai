@@ -4,10 +4,13 @@ const esc=x=>String(x??'').replace(/[&<>"]/g,c=>'&#'+c.charCodeAt(0)+';');
 const rs=x=>'रु '+Math.round(x).toLocaleString('en-IN');
 async function getEvents(){
  const j=f=>fetch(FEED+f+'.json').then(r=>{if(!r.ok)throw 0;return r.json()});
- const [dv,dis,msg,up,old]=await Promise.all(['dividend/history','notify/disclosures','notify/exchange_messages','ipo/upcoming','ipo/old'].map(j));
+ const results=await Promise.allSettled(['dividend/history','notify/disclosures','notify/exchange_messages','ipo/upcoming','ipo/old'].map(j));
+ if(results.every(x=>x.status==='rejected'))throw Error('All notice feeds failed');
+ const [dv,dis,msg,up,old]=results.map((x,i)=>x.status==='fulfilled'?x.value:(i===0?{records:[],symbols:[]}:[]));
+ const partial=results.some(x=>x.status==='rejected');
  const note=x=>({s:x.symbol,t:x.title,b:x.body||'',d:(x.publishedAt||'').slice(0,10)}),all=[...dis,...msg].map(note).sort((a,b)=>b.d.localeCompare(a.d));
  const ipo=x=>({s:'',t:x.company,b:x.full_text,d:x.announcement_date});
- EV={div:dv.records.map(r=>({s:dv.symbols[r[0]],t:`${T('Bonus','बोनस')} ${r[1]||0}% · ${T('Cash','नगद')} ${r[2]||0}%`,b:`FY ${r[6]} · ${T('Book close','बुक क्लोज')}: ${r[5]||'—'}`,d:r[4]||''})).sort((a,b)=>b.d.localeCompare(a.d)),
+ EV={partial,div:dv.records.map(r=>({s:dv.symbols[r[0]],t:`${T('Bonus','बोनस')} ${r[1]||0}% · ${T('Cash','नगद')} ${r[2]||0}%`,b:`FY ${r[6]} · ${T('Book close','बुक क्लोज')}: ${r[5]||'—'}`,d:r[4]||''})).sort((a,b)=>b.d.localeCompare(a.d)),
   agm:all.filter(x=>/\b(AGM|SGM)\b|General Meeting/i.test(x.t)&&!/minute/i.test(x.t)),
   right:all.filter(x=>/right share/i.test(x.t+x.b)),
   ipo:[...up.map(ipo),...old.map(ipo)]}}
@@ -15,7 +18,7 @@ function events(v){
  if(!EV){v.innerHTML=`<p>${T('Loading notices…','सूचना ल्याउँदै…')}</p>`;getEvents().then(render).catch(()=>v.innerHTML=`<p>${T('Could not load notices. Check internet and reopen this tab.','सूचना ल्याउन सकिएन।')}</p>`);return}
  const mine=[...get('port'),...get('paper').hold||[]].map(h=>h.s),today=new Date().toISOString().slice(0,10);
  const list=EV[kind].slice().sort((a,b)=>mine.includes(b.s)-mine.includes(a.s)).slice(0,40);
- v.innerHTML=`<div class="chips">${[['div','Dividend & bonus','लाभांश/बोनस'],['agm','AGM/SGM','साधारण सभा'],['right','Right share','हकप्रद'],['ipo','IPO','आईपीओ']].map(k=>`<button data-k="${k[0]}" class="${kind==k[0]?'on':''}">${T(k[1],k[2])}</button>`).join('')}</div><div class="box">${list.map(x=>{
+ v.innerHTML=`${EV.partial?`<p>${T('Some notice feeds are unavailable; results are incomplete.','केही सूचना स्रोत उपलब्ध छैनन्।')}</p>`:''}<div class="chips">${[['div','Dividend & bonus','लाभांश/बोनस'],['agm','AGM/SGM','साधारण सभा'],['right','Right share','हकप्रद'],['ipo','IPO','आईपीओ']].map(k=>`<button data-k="${k[0]}" class="${kind==k[0]?'on':''}">${T(k[1],k[2])}</button>`).join('')}</div><div class="box">${list.map(x=>{
   const bc=x.b.match(/Book Clos\w* Date:\s*(\d+)\/(\d+)\/(\d{4})/i),iso=bc?`${bc[3]}-${bc[1].padStart(2,0)}-${bc[2].padStart(2,0)}`:(x.b.match(/(?:Book close|बुक क्लोज): (\d{4}-\d\d-\d\d)/)||[])[1];
   return `<div class="row" ${data.some(s=>s.symbol==x.s)?`data-s="${esc(x.s)}"`:''}><div><b>${esc(x.s)} ${mine.includes(x.s)?'⭐':''} ${iso>=today?'🔔':''}</b><div>${esc(x.t)}</div><small>${esc(x.d)} · ${esc(x.b.slice(0,220))}</small></div></div>`}).join('')||`<p>${T('No notices found','सूचना छैन')}</p>`}</div><p><small>⭐ ${T('you hold it','तपाईंसँग छ')} · 🔔 ${T('book close is coming','बुक क्लोज आउँदै')}. ${T('Confirm on NEPSE before acting.','निर्णय अघि नेप्सेमा पुष्टि गर्नुहोस्।')}</small></p>`}
 function acct(){const a=get('paper');return a.hold?a:{cash:1000000,hold:[],log:[]}}
@@ -28,7 +31,7 @@ function paper(v){
  <p class="bar"><button id="wi" class="on">${T('Run what-if','विश्लेषण')}</button><button id="pb">${T('Paper buy','किन्ने')}</button><button id="pso">${T('Paper sell','बेच्ने')}</button><button id="rst">${T('Reset','रिसेट')}</button></p><div id="out"></div>
  <div class="box">${a.hold.map(h=>`<div class="row"><b>${h.s}</b><span>${h.q} @ ${h.p.toFixed(1)}</span></div>`).join('')||`<p><small>${T('No paper holdings yet','अभ्यास सेयर छैन')}</small></p>`}${a.log.slice(-8).reverse().map(x=>`<div><small>${esc(x)}</small></div>`).join('')}</div>`;
  const n=id=>Math.max(0,+$('#'+id).value||0),sym=()=>$('#sy').value.trim().toUpperCase(),pick=()=>{const s=data.find(x=>x.symbol==sym()),q=Math.floor(n('qt'));if(!s||!q){alert(T('Enter a valid symbol and units. Sync prices first.','सही सिम्बोल र कित्ता भर्नुहोस्।'));return}return[s,q]};
- $('#wi').onclick=()=>{const p=pick();if(!p)return;const[s,q]=p,b=n('bo')/100,r=n('rt')/100,buy=q*s.price,cost=buy+fees(buy,n('br')),units=q*(1+b+r),extra=q*r*100,adj=(s.price+r*100)/(1+b+r),div=q*n('dv')*.95-q*b*100*.05;
+ $('#wi').onclick=async()=>{const p=pick();if(!p)return;let[s,q]=p;try{s=await api('/api/stock/'+encodeURIComponent(s.symbol))}catch(e){alert(T('Could not load price history.','मूल्य इतिहास ल्याउन सकिएन।'));return}const b=n('bo')/100,r=n('rt')/100,buy=q*s.price,cost=buy+fees(buy,n('br')),units=q*(1+b+r),extra=q*r*100,adj=(s.price+r*100)/(1+b+r),div=q*n('dv')*.95-q*b*100*.05;
   const line=(l,px)=>{const sale=units*px,net=sale-fees(sale,n('br')),gain=net-cost-extra,final=gain-Math.max(gain,0)*n('cg')/100+div;return `<div class="row"><div>${l}<br><small>@ ${px.toFixed(1)}</small></div><b class="${final<0?'dn':'up'}">${rs(final)} (${(final/(cost+extra)*100).toFixed(1)}%)</b></div>`};
   const old=s.history||[],past=[20,60].filter(d=>old.length>d).map(d=>`<div class="row"><div>${T(`If bought ${d} trading days ago`,`${d} कारोबार दिन अघि किनेको भए`)}</div><b>${((s.price/old.at(-1-d).c-1)*100).toFixed(1)}%</b></div>`).join('');
   $('#out').innerHTML=`<div class="box"><p><small>${T('Invest','लगानी')} ${rs(cost+extra)} · ${units.toFixed(0)} ${T('units','कित्ता')} · ${T('adjusted price','समायोजित मूल्य')} ${adj.toFixed(1)}</small></p>${[-20,-10,-5,0,5,10,20].map(c=>line(`${c>0?'+':''}${c}%`,adj*(1+c/100))).join('')}${line(T('Stop-loss','घाटा सीमा'),s.stop*adj/s.price)}${line(T('Target','लक्ष्य'),s.target*adj/s.price)}${n('ex')?line(T('My exit','मेरो मूल्य'),n('ex')):''}${past}</div>`};

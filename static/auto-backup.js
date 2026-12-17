@@ -103,6 +103,7 @@ const autoBackup=(()=>{
    if(!window.NepseAndroid?.writeAutomaticBackup)throw Error(tr('Android backup folder unavailable.','एन्ड्रोइड ब्याकअप फोल्डर उपलब्ध छैन।'));
    const result=JSON.parse(typeof value==='string'?window.NepseAndroid.writeAutomaticBackup(name,value):window.NepseAndroid.writeAutomaticWorkbook(name,excelBackup.toBase64(value)));if(!result.ok)throw Error(result.error||'Android backup failed');return;
   }
+  if(window.NepseDesktop?.saveBackupFile){if(!await window.NepseDesktop.saveBackupFile(name,value))throw Error(tr('Save cancelled.','ब्याकअप रोकियो।'));return}
   const mime=typeof value==='string'?'application/json':excelBackup.MIME,url=URL.createObjectURL(new Blob([value],{type:mime}));const a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
  }
  async function snapshotForExport(){

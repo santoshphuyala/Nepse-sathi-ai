@@ -1,47 +1,12 @@
 {
   "name": "nepse-sathi-desktop",
   "version": "1.0.0",
-  "description": "NEPSE Sathi desktop application",
-  "author": "NEPSE Sathi",
+  "description": "NEPSE Sathi Tauri desktop application",
   "private": true,
-  "main": "main.cjs",
   "scripts": {
-    "build:win": "node prepare.cjs && electron-builder --win nsis --x64 --publish never"
+    "prepare:app": "node prepare.cjs",
+    "test:rust": "cd src-tauri && cargo test",
+    "build:win": "npm run prepare:app && tauri build --bundles nsis"
   },
-  "devDependencies": {
-    "electron": "45.8.1",
-    "electron-builder": "26.18.0"
-  },
-  "build": {
-    "appId": "com.nepsesathi.desktop",
-    "productName": "NEPSE Sathi",
-    "files": [
-      "main.cjs",
-      "preload.cjs",
-      "backup.cjs",
-      "app/index.html",
-      "resources/icon.ico"
-    ],
-    "directories": {
-      "output": "dist",
-      "buildResources": "resources"
-    },
-    "win": {
-      "target": [
-        {
-          "target": "nsis",
-          "arch": [
-            "x64"
-          ]
-        }
-      ],
-      "icon": "resources/icon.ico",
-      "artifactName": "NEPSE-Sathi-Setup-${version}.${ext}"
-    },
-    "nsis": {
-      "oneClick": false,
-      "allowToChangeInstallationDirectory": true,
-      "createDesktopShortcut": true
-    }
-  }
+  "devDependencies": {"@tauri-apps/cli": "2.13.1"}
 }

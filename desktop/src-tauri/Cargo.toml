@@ -1,0 +1,22 @@
+[package]
+name = "nepse-sathi-desktop"
+version = "1.0.0"
+description = "NEPSE Sathi desktop app"
+authors = ["NEPSE Sathi"]
+edition = "2021"
+rust-version = "1.77.2"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+tauri-plugin-dialog = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+base64 = "0.22"
+regex = "1"
+
+[dev-dependencies]
+tempfile = "3"

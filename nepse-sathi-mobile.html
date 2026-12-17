@@ -201,9 +201,10 @@ function importCSV(text){
  const unique=Array.from(new Map(got.map(h=>[h.s,h])).values());
  put('port',[...old.filter(h=>!unique.some(g=>g.s===h.s)),...unique]);return unique.length;
 }
-function backup(){
+async function backup(){
  const payload={app:'nepse-sathi',version:2,port:get('port'),paper:acct(),watchlist:watchSymbols(),language:ne?'ne':'en',calendar:calendarMode};
  if(window.NepseAndroid){window.NepseAndroid.saveBackup(JSON.stringify(payload));return}
+ if(window.NepseDesktop?.saveBackupFile){try{await window.NepseDesktop.saveBackupFile(`nepse-sathi-backup-${new Date().toISOString().slice(0,10)}.json`,JSON.stringify(payload))}catch(e){alert(T('Backup failed: ','ब्याकअप भएन: ')+(e.message||e))}return}
  const a=document.createElement('a'),url=URL.createObjectURL(new Blob([JSON.stringify(payload)],{type:'application/json'}));
  a.href=url;a.download=`nepse-sathi-backup-${new Date().toISOString().slice(0,10)}.json`;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
 }
@@ -345,6 +346,7 @@ const excelBackup=(()=>{
  async function download(){
   try{const snapshot=await autoBackup.snapshotForExport();if(snapshot.omitted&&!confirm(tr('Some large items are omitted from this backup. Continue?','यो ब्याकअपबाट केही ठूला वस्तु हटाइएका छन्। जारी राख्ने?')))return;const bytes=await create(snapshot),name='nepse-sathi-backup-'+new Date().toISOString().replace(/[:.]/g,'-')+'.xlsx';
    if(window.NepseAndroid?.saveExcelBackup){window.NepseAndroid.saveExcelBackup(name,toBase64(bytes));return}
+   if(window.NepseDesktop?.saveBackupFile){await window.NepseDesktop.saveBackupFile(name,bytes);return}
    const url=URL.createObjectURL(new Blob([bytes],{type:MIME})),a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
   }catch(e){alert(tr('Excel backup failed: ','एक्सेल ब्याकअप भएन: ')+(e.message||e))}
  }
@@ -458,6 +460,7 @@ const autoBackup=(()=>{
    if(!window.NepseAndroid?.writeAutomaticBackup)throw Error(tr('Android backup folder unavailable.','एन्ड्रोइड ब्याकअप फोल्डर उपलब्ध छैन।'));
    const result=JSON.parse(typeof value==='string'?window.NepseAndroid.writeAutomaticBackup(name,value):window.NepseAndroid.writeAutomaticWorkbook(name,excelBackup.toBase64(value)));if(!result.ok)throw Error(result.error||'Android backup failed');return;
   }
+  if(window.NepseDesktop?.saveBackupFile){if(!await window.NepseDesktop.saveBackupFile(name,value))throw Error(tr('Save cancelled.','ब्याकअप रोकियो।'));return}
   const mime=typeof value==='string'?'application/json':excelBackup.MIME,url=URL.createObjectURL(new Blob([value],{type:mime}));const a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
  }
  async function snapshotForExport(){

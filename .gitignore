@@ -12,3 +12,5 @@ android/local.properties
 node_modules/
 desktop/app/
 desktop/dist/
+
+desktop/src-tauri/target/

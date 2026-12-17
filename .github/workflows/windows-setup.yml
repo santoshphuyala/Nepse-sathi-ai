@@ -17,15 +17,21 @@ jobs:
           node-version: '22'
           cache: npm
           cache-dependency-path: desktop/package-lock.json
+      - uses: dtolnay/rust-toolchain@stable
       - name: Install desktop dependencies
         working-directory: desktop
         run: npm ci
-      - name: Build Windows setup
+      - name: Prepare app and test native backup
+        working-directory: desktop
+        run: |
+          npm run prepare:app
+          npm run test:rust
+      - name: Build Tauri Windows setup
         working-directory: desktop
         run: npm run build:win
       - uses: actions/upload-artifact@v4
         with:
-          name: nepse-sathi-windows-setup
-          path: desktop/dist/NEPSE-Sathi-Setup-*.exe
+          name: nepse-sathi-windows-tauri-setup
+          path: desktop/src-tauri/target/release/bundle/nsis/*-setup.exe
           if-no-files-found: error
           retention-days: 14

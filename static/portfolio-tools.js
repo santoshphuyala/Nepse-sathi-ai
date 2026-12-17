@@ -44,7 +44,7 @@ function importCSV(text){
  put('port',[...old.filter(h=>!unique.some(g=>g.s===h.s)),...unique]);return unique.length;
 }
 async function backup(){
- const payload={app:'nepse-sathi',version:2,port:get('port'),paper:acct(),watchlist:watchSymbols(),language:ne?'ne':'en',calendar:calendarMode};
+ const payload={app:'nepse-sathi',version:2,port:get('port'),paper:acct(),watchlist:watchSymbols(),language:ne?'ne':'en',calendar:calendarMode,priceAlerts:get('nepse_price_alerts_v1'),sales:get('nepse_sales_v1'),ledger:get('nepse_ledger_v1'),alertHistory:get('nepse_alert_history_v1')};
  if(window.NepseAndroid){window.NepseAndroid.saveBackup(JSON.stringify(payload));return}
  if(window.NepseDesktop?.saveBackupFile){try{await window.NepseDesktop.saveBackupFile(`nepse-sathi-backup-${new Date().toISOString().slice(0,10)}.json`,JSON.stringify(payload))}catch(e){alert(T('Backup failed: ','ब्याकअप भएन: ')+(e.message||e))}return}
  const a=document.createElement('a'),url=URL.createObjectURL(new Blob([JSON.stringify(payload)],{type:'application/json'}));
@@ -54,10 +54,14 @@ async function restore(text){
  const j=JSON.parse(text);
  if(j?.app==='nepse-sathi'&&j.version===3&&j.snapshot)return autoBackup.restoreSnapshot(j.snapshot);
  if(!j||j.app!=='nepse-sathi'||!Array.isArray(j.port)||!j.paper||!Array.isArray(j.paper.hold)||!Array.isArray(j.paper.log)||!Number.isFinite(+j.paper.cash)||+j.paper.cash<0)throw Error(T('Invalid NEPSE Sathi backup','अमान्य नेप्से साथी ब्याकअप'));
+ if((j.priceAlerts!==undefined&&(!Array.isArray(j.priceAlerts)||!j.priceAlerts.every(validAlert)))||(j.sales!==undefined&&(!Array.isArray(j.sales)||!j.sales.every(validSale))))throw Error(T('Backup contains invalid alert or sale records','ब्याकअपमा अमान्य सूचना वा बिक्री छ'));
+ if(j.alertHistory!==undefined&&(!Array.isArray(j.alertHistory)||!j.alertHistory.every(h=>h&&typeof h.key==='string'&&typeof h.s==='string'&&/^[A-Z0-9]{1,20}$/.test(h.s)&&Number.isFinite(h.price)&&h.price>0&&typeof h.asOf==='string'&&typeof h.triggeredAt==='string')))throw Error(T('Backup contains invalid alert history','ब्याकअपमा अमान्य सूचना इतिहास छ'));
+ if(j.ledger!==undefined){try{if(!Array.isArray(j.ledger))throw Error();ledgerReplay(j.ledger)}catch{throw Error(T('Backup contains invalid ledger records','ब्याकअपमा अमान्य लेजर छ'))}}
  const port=cleanHoldings(j.port),hold=cleanHoldings(j.paper.hold);
  if(port.length!==j.port.length||hold.length!==j.paper.hold.length)throw Error(T('Backup contains invalid holdings','ब्याकअपमा अमान्य सेयर छन्'));
  if(!confirm(T('Replace current portfolio and paper account with this backup?','ब्याकअपले हालको पोर्टफोलियो र अभ्यास खाता बदल्ने?')))return;
  put('port',port);put('paper',{cash:+j.paper.cash,hold,log:j.paper.log.map(String)});
+ if(j.priceAlerts!==undefined)put('nepse_price_alerts_v1',j.priceAlerts);if(j.sales!==undefined)put('nepse_sales_v1',j.sales);if(j.ledger!==undefined)put('nepse_ledger_v1',j.ledger);if(j.alertHistory!==undefined)put('nepse_alert_history_v1',j.alertHistory);
  if(Array.isArray(j.watchlist))put('watchlist',j.watchlist.filter(x=>typeof x==='string'&&/^[A-Z]+$/.test(x)));
  if(j.language==='en'||j.language==='ne'){ne=j.language==='ne';localStorage.setItem('language',j.language)}
  if(j.calendar==='ad'||j.calendar==='bs'){calendarMode=j.calendar;localStorage.setItem('calendar',j.calendar)}

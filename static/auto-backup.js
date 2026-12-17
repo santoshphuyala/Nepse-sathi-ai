@@ -5,7 +5,7 @@ const autoBackup=(()=>{
  const LIMIT=32*1024*1024, KEEP=45, PREFIX='nepse-sathi-auto-';
  let busy=false, message='', timer=null;
  const tr=(en,np)=>typeof T==='function'?T(en,np):en;
- const config=()=>{try{const x=JSON.parse(localStorage.getItem(CONFIG)||'{}');return {enabled:x.enabled===true,minutes:INTERVALS[x.minutes]?x.minutes:60,destination:['download','folder','android'].includes(x.destination)?x.destination:'download'}}catch{return {enabled:false,minutes:60,destination:'download'}}};
+ const config=()=>{try{const x=JSON.parse(localStorage.getItem(CONFIG)||'{}');return {enabled:x.enabled===true,minutes:INTERVALS[x.minutes]?x.minutes:60,destination:['download','folder','android','desktop'].includes(x.destination)?x.destination:'download'}}catch{return {enabled:false,minutes:60,destination:'download'}}};
  const meta=()=>{try{return JSON.parse(localStorage.getItem(META)||'{}')}catch{return {}}};
  const saveMeta=x=>localStorage.setItem(META,JSON.stringify(x));
  const setStatus=x=>{message=x;const el=document.getElementById('auto-status');if(el)el.textContent=x};
@@ -65,6 +65,10 @@ const autoBackup=(()=>{
  async function hashBytes(data){const bytes=await crypto.subtle.digest('SHA-256',data);return Array.from(new Uint8Array(bytes),x=>x.toString(16).padStart(2,'0')).join('')}
  async function fingerprint(text){return hashBytes(new TextEncoder().encode(text))}
  async function chooseFolder(){
+  if(config().destination==='desktop'){
+   if(!window.NepseDesktop?.chooseBackupFolder)throw Error(tr('Desktop folder picker unavailable.','डेस्कटप फोल्डर पिकर उपलब्ध छैन।'));
+   const selected=await window.NepseDesktop.chooseBackupFolder();if(selected){const m=meta();delete m.fingerprint;saveMeta(m);setStatus(tr('Folder selected.','फोल्डर छानियो।'));render()}return;
+  }
   if(config().destination==='android'){
    if(!window.NepseAndroid?.chooseBackupFolder)throw Error(tr('Android folder picker unavailable.','एन्ड्रोइड फोल्डर पिकर उपलब्ध छैन।'));
    window.NepseAndroid.chooseBackupFolder();return;
@@ -72,7 +76,7 @@ const autoBackup=(()=>{
   if(!window.showDirectoryPicker)throw Error(tr('Folder selection is not supported in this browser. Use Download.','यो ब्राउजरमा फोल्डर छान्न मिल्दैन। डाउनलोड प्रयोग गर्नुहोस्।'));
   const h=await window.showDirectoryPicker({mode:'readwrite'});const known=(await readSetting('folders'))||[];let match=null;for(const f of known){try{if(await h.isSameEntry(f.handle)){match=f;break}}catch{}}const id=match?.id||crypto.randomUUID();if(!match){known.push({id,handle:h});await writeSetting('folders',known)}await writeSetting('folder',{handle:h,id});const m=meta();delete m.fingerprint;saveMeta(m);setStatus(tr('Folder selected.','फोल्डर छानियो।'));render();
  }
- async function clearFolder(){if(window.NepseAndroid?.clearBackupFolder)window.NepseAndroid.clearBackupFolder();await writeSetting('folder',null);setStatus(tr('Folder cleared; existing backups were not deleted.','फोल्डर हटाइयो; पुराना ब्याकअप मेटिएका छैनन्।'));render()}
+ async function clearFolder(){if(window.NepseDesktop?.clearBackupFolder)await window.NepseDesktop.clearBackupFolder();if(window.NepseAndroid?.clearBackupFolder)window.NepseAndroid.clearBackupFolder();await writeSetting('folder',null);setStatus(tr('Folder cleared; existing backups were not deleted.','फोल्डर हटाइयो; पुराना ब्याकअप मेटिएका छैनन्।'));render()}
  async function dataBytes(value){if(typeof value==='string')return new TextEncoder().encode(value);if(value instanceof Uint8Array)return value;throw Error('Unsupported backup format')}
  async function folderWrite(name,value){
   const folder=await readSetting('folder');if(!folder?.handle)throw Error(tr('Choose a folder first.','पहिले फोल्डर छान्नुहोस्।'));
@@ -90,11 +94,16 @@ const autoBackup=(()=>{
   await writeSetting('owned:'+folder.id,remaining);
  }
  async function write(name,value,destination){
+  if(destination==='desktop'){
+   if(!window.NepseDesktop?.writeAutomaticBackup)throw Error(tr('Desktop folder unavailable.','डेस्कटप फोल्डर उपलब्ध छैन।'));
+   await window.NepseDesktop.writeAutomaticBackup(name,value);return;
+  }
   if(destination==='folder')return folderWrite(name,value);
   if(destination==='android'){
    if(!window.NepseAndroid?.writeAutomaticBackup)throw Error(tr('Android backup folder unavailable.','एन्ड्रोइड ब्याकअप फोल्डर उपलब्ध छैन।'));
    const result=JSON.parse(typeof value==='string'?window.NepseAndroid.writeAutomaticBackup(name,value):window.NepseAndroid.writeAutomaticWorkbook(name,excelBackup.toBase64(value)));if(!result.ok)throw Error(result.error||'Android backup failed');return;
   }
+  if(window.NepseDesktop?.saveBackupFile){if(!await window.NepseDesktop.saveBackupFile(name,value))throw Error(tr('Save cancelled.','ब्याकअप रोकियो।'));return}
   const mime=typeof value==='string'?'application/json':excelBackup.MIME,url=URL.createObjectURL(new Blob([value],{type:mime}));const a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
  }
  async function snapshotForExport(){
@@ -166,7 +175,7 @@ const autoBackup=(()=>{
  }
  function install(){
   const original=render;render=()=>{original();if(tab!=='port'&&tab!=='backup')return;const c=config(),v=document.getElementById('view');
-   v.insertAdjacentHTML('beforeend',`<div class="box"><h2>${tr('Automatic backup','स्वचालित ब्याकअप')}</h2><p><small>${tr('Runs only while the app is open. Backups contain local app data; keep them private.','एप खुला हुँदा मात्र चल्छ। ब्याकअपमा स्थानीय डाटा हुन्छ; सुरक्षित राख्नुहोस्।')}</small></p><p><label><input type="checkbox" id="auto-enabled" ${c.enabled?'checked':''}> ${tr('Enable automatic backup','स्वचालित ब्याकअप सक्षम गर्नुहोस्')}</label></p><div class="form"><label>${tr('Interval','अन्तराल')}<select id="auto-interval"><option value="30">30 min</option><option value="60">1 h</option><option value="360">6 h</option><option value="1440">${tr('Daily','दैनिक')}</option></select></label><label>${tr('Destination','गन्तव्य')}<select id="auto-dest"><option value="download">${tr('Browser download','ब्राउजर डाउनलोड')}</option><option value="folder">${tr('Sync folder','सिंक फोल्डर')}</option>${window.NepseAndroid?`<option value="android">${tr('Android folder','एन्ड्रोइड फोल्डर')}</option>`:''}</select></label></div><p class="bar"><button id="auto-choose">${tr('Choose folder','फोल्डर छान्नुहोस्')}</button><button id="auto-clear">${tr('Clear folder','फोल्डर हटाउनुहोस्')}</button><button id="auto-now">${tr('Back up now','अहिले ब्याकअप')}</button></p><small>${tr('Choose Documents/Backups on Android. Folder backups retain up to 45 app-created files; browser downloads cannot be cleaned automatically. Folder permission may need to be renewed.','एन्ड्रोइडमा Documents/Backups छान्नुहोस्। फोल्डरमा एपले बनाएका ४५ फाइल राखिन्छन्; डाउनलोड स्वतः हट्दैन।')}</small><p role="status" id="auto-status"></p></div>`);
+   v.insertAdjacentHTML('beforeend',`<div class="box"><h2>${tr('Automatic backup','स्वचालित ब्याकअप')}</h2><p><small>${tr('Runs only while the app is open. Backups contain local app data; keep them private.','एप खुला हुँदा मात्र चल्छ। ब्याकअपमा स्थानीय डाटा हुन्छ; सुरक्षित राख्नुहोस्।')}</small></p><p><label><input type="checkbox" id="auto-enabled" ${c.enabled?'checked':''}> ${tr('Enable automatic backup','स्वचालित ब्याकअप सक्षम गर्नुहोस्')}</label></p><div class="form"><label>${tr('Interval','अन्तराल')}<select id="auto-interval"><option value="30">30 min</option><option value="60">1 h</option><option value="360">6 h</option><option value="1440">${tr('Daily','दैनिक')}</option></select></label><label>${tr('Destination','गन्तव्य')}<select id="auto-dest"><option value="download">${tr('Browser download','ब्राउजर डाउनलोड')}</option><option value="folder">${tr('Sync folder','सिंक फोल्डर')}</option>${window.NepseAndroid?`<option value="android">${tr('Android folder','एन्ड्रोइड फोल्डर')}</option>`:''}${window.NepseDesktop?`<option value="desktop">${tr('Desktop sync folder','डेस्कटप सिंक फोल्डर')}</option>`:''}</select></label></div><p class="bar"><button id="auto-choose">${tr('Choose folder','फोल्डर छान्नुहोस्')}</button><button id="auto-clear">${tr('Clear folder','फोल्डर हटाउनुहोस्')}</button><button id="auto-now">${tr('Back up now','अहिले ब्याकअप')}</button></p><small>${tr('Choose Documents/Backups on Android. Folder backups retain up to 45 app-created files; browser downloads cannot be cleaned automatically. Folder permission may need to be renewed.','एन्ड्रोइडमा Documents/Backups छान्नुहोस्। फोल्डरमा एपले बनाएका ४५ फाइल राखिन्छन्; डाउनलोड स्वतः हट्दैन।')}</small><p role="status" id="auto-status"></p></div>`);
    document.getElementById('auto-interval').value=String(c.minutes);document.getElementById('auto-dest').value=c.destination;document.getElementById('auto-status').textContent=message||(meta().lastSuccess?tr('Last backup: ','अन्तिम ब्याकअप: ')+new Date(meta().lastSuccess).toLocaleString(ne?'ne-NP':'en-US'):tr('No backup run yet.','अहिलेसम्म ब्याकअप भएको छैन।'));
    const save=()=>{const next={enabled:document.getElementById('auto-enabled').checked,minutes:+document.getElementById('auto-interval').value,destination:document.getElementById('auto-dest').value};localStorage.setItem(CONFIG,JSON.stringify(next));const m=meta();if(next.destination!==c.destination)delete m.fingerprint;m.lastAttempt=0;saveMeta(m);setStatus(tr('Settings saved.','सेटिङ सुरक्षित भयो।'));if(next.enabled)run()};
    for(const id of ['auto-enabled','auto-interval','auto-dest'])document.getElementById(id).onchange=save;

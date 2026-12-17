@@ -201,9 +201,10 @@ function importCSV(text){
  const unique=Array.from(new Map(got.map(h=>[h.s,h])).values());
  put('port',[...old.filter(h=>!unique.some(g=>g.s===h.s)),...unique]);return unique.length;
 }
-function backup(){
+async function backup(){
  const payload={app:'nepse-sathi',version:2,port:get('port'),paper:acct(),watchlist:watchSymbols(),language:ne?'ne':'en',calendar:calendarMode};
  if(window.NepseAndroid){window.NepseAndroid.saveBackup(JSON.stringify(payload));return}
+ if(window.NepseDesktop?.saveBackupFile){try{await window.NepseDesktop.saveBackupFile(`nepse-sathi-backup-${new Date().toISOString().slice(0,10)}.json`,JSON.stringify(payload))}catch(e){alert(T('Backup failed: ','ब्याकअप भएन: ')+(e.message||e))}return}
  const a=document.createElement('a'),url=URL.createObjectURL(new Blob([JSON.stringify(payload)],{type:'application/json'}));
  a.href=url;a.download=`nepse-sathi-backup-${new Date().toISOString().slice(0,10)}.json`;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
 }
@@ -345,6 +346,7 @@ const excelBackup=(()=>{
  async function download(){
   try{const snapshot=await autoBackup.snapshotForExport();if(snapshot.omitted&&!confirm(tr('Some large items are omitted from this backup. Continue?','यो ब्याकअपबाट केही ठूला वस्तु हटाइएका छन्। जारी राख्ने?')))return;const bytes=await create(snapshot),name='nepse-sathi-backup-'+new Date().toISOString().replace(/[:.]/g,'-')+'.xlsx';
    if(window.NepseAndroid?.saveExcelBackup){window.NepseAndroid.saveExcelBackup(name,toBase64(bytes));return}
+   if(window.NepseDesktop?.saveBackupFile){await window.NepseDesktop.saveBackupFile(name,bytes);return}
    const url=URL.createObjectURL(new Blob([bytes],{type:MIME})),a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
   }catch(e){alert(tr('Excel backup failed: ','एक्सेल ब्याकअप भएन: ')+(e.message||e))}
  }
@@ -360,7 +362,7 @@ const autoBackup=(()=>{
  const LIMIT=32*1024*1024, KEEP=45, PREFIX='nepse-sathi-auto-';
  let busy=false, message='', timer=null;
  const tr=(en,np)=>typeof T==='function'?T(en,np):en;
- const config=()=>{try{const x=JSON.parse(localStorage.getItem(CONFIG)||'{}');return {enabled:x.enabled===true,minutes:INTERVALS[x.minutes]?x.minutes:60,destination:['download','folder','android'].includes(x.destination)?x.destination:'download'}}catch{return {enabled:false,minutes:60,destination:'download'}}};
+ const config=()=>{try{const x=JSON.parse(localStorage.getItem(CONFIG)||'{}');return {enabled:x.enabled===true,minutes:INTERVALS[x.minutes]?x.minutes:60,destination:['download','folder','android','desktop'].includes(x.destination)?x.destination:'download'}}catch{return {enabled:false,minutes:60,destination:'download'}}};
  const meta=()=>{try{return JSON.parse(localStorage.getItem(META)||'{}')}catch{return {}}};
  const saveMeta=x=>localStorage.setItem(META,JSON.stringify(x));
  const setStatus=x=>{message=x;const el=document.getElementById('auto-status');if(el)el.textContent=x};
@@ -420,6 +422,10 @@ const autoBackup=(()=>{
  async function hashBytes(data){const bytes=await crypto.subtle.digest('SHA-256',data);return Array.from(new Uint8Array(bytes),x=>x.toString(16).padStart(2,'0')).join('')}
  async function fingerprint(text){return hashBytes(new TextEncoder().encode(text))}
  async function chooseFolder(){
+  if(config().destination==='desktop'){
+   if(!window.NepseDesktop?.chooseBackupFolder)throw Error(tr('Desktop folder picker unavailable.','डेस्कटप फोल्डर पिकर उपलब्ध छैन।'));
+   const selected=await window.NepseDesktop.chooseBackupFolder();if(selected){const m=meta();delete m.fingerprint;saveMeta(m);setStatus(tr('Folder selected.','फोल्डर छानियो।'));render()}return;
+  }
   if(config().destination==='android'){
    if(!window.NepseAndroid?.chooseBackupFolder)throw Error(tr('Android folder picker unavailable.','एन्ड्रोइड फोल्डर पिकर उपलब्ध छैन।'));
    window.NepseAndroid.chooseBackupFolder();return;
@@ -427,7 +433,7 @@ const autoBackup=(()=>{
   if(!window.showDirectoryPicker)throw Error(tr('Folder selection is not supported in this browser. Use Download.','यो ब्राउजरमा फोल्डर छान्न मिल्दैन। डाउनलोड प्रयोग गर्नुहोस्।'));
   const h=await window.showDirectoryPicker({mode:'readwrite'});const known=(await readSetting('folders'))||[];let match=null;for(const f of known){try{if(await h.isSameEntry(f.handle)){match=f;break}}catch{}}const id=match?.id||crypto.randomUUID();if(!match){known.push({id,handle:h});await writeSetting('folders',known)}await writeSetting('folder',{handle:h,id});const m=meta();delete m.fingerprint;saveMeta(m);setStatus(tr('Folder selected.','फोल्डर छानियो।'));render();
  }
- async function clearFolder(){if(window.NepseAndroid?.clearBackupFolder)window.NepseAndroid.clearBackupFolder();await writeSetting('folder',null);setStatus(tr('Folder cleared; existing backups were not deleted.','फोल्डर हटाइयो; पुराना ब्याकअप मेटिएका छैनन्।'));render()}
+ async function clearFolder(){if(window.NepseDesktop?.clearBackupFolder)await window.NepseDesktop.clearBackupFolder();if(window.NepseAndroid?.clearBackupFolder)window.NepseAndroid.clearBackupFolder();await writeSetting('folder',null);setStatus(tr('Folder cleared; existing backups were not deleted.','फोल्डर हटाइयो; पुराना ब्याकअप मेटिएका छैनन्।'));render()}
  async function dataBytes(value){if(typeof value==='string')return new TextEncoder().encode(value);if(value instanceof Uint8Array)return value;throw Error('Unsupported backup format')}
  async function folderWrite(name,value){
   const folder=await readSetting('folder');if(!folder?.handle)throw Error(tr('Choose a folder first.','पहिले फोल्डर छान्नुहोस्।'));
@@ -445,11 +451,16 @@ const autoBackup=(()=>{
   await writeSetting('owned:'+folder.id,remaining);
  }
  async function write(name,value,destination){
+  if(destination==='desktop'){
+   if(!window.NepseDesktop?.writeAutomaticBackup)throw Error(tr('Desktop folder unavailable.','डेस्कटप फोल्डर उपलब्ध छैन।'));
+   await window.NepseDesktop.writeAutomaticBackup(name,value);return;
+  }
   if(destination==='folder')return folderWrite(name,value);
   if(destination==='android'){
    if(!window.NepseAndroid?.writeAutomaticBackup)throw Error(tr('Android backup folder unavailable.','एन्ड्रोइड ब्याकअप फोल्डर उपलब्ध छैन।'));
    const result=JSON.parse(typeof value==='string'?window.NepseAndroid.writeAutomaticBackup(name,value):window.NepseAndroid.writeAutomaticWorkbook(name,excelBackup.toBase64(value)));if(!result.ok)throw Error(result.error||'Android backup failed');return;
   }
+  if(window.NepseDesktop?.saveBackupFile){if(!await window.NepseDesktop.saveBackupFile(name,value))throw Error(tr('Save cancelled.','ब्याकअप रोकियो।'));return}
   const mime=typeof value==='string'?'application/json':excelBackup.MIME,url=URL.createObjectURL(new Blob([value],{type:mime}));const a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
  }
  async function snapshotForExport(){
@@ -521,7 +532,7 @@ const autoBackup=(()=>{
  }
  function install(){
   const original=render;render=()=>{original();if(tab!=='port'&&tab!=='backup')return;const c=config(),v=document.getElementById('view');
-   v.insertAdjacentHTML('beforeend',`<div class="box"><h2>${tr('Automatic backup','स्वचालित ब्याकअप')}</h2><p><small>${tr('Runs only while the app is open. Backups contain local app data; keep them private.','एप खुला हुँदा मात्र चल्छ। ब्याकअपमा स्थानीय डाटा हुन्छ; सुरक्षित राख्नुहोस्।')}</small></p><p><label><input type="checkbox" id="auto-enabled" ${c.enabled?'checked':''}> ${tr('Enable automatic backup','स्वचालित ब्याकअप सक्षम गर्नुहोस्')}</label></p><div class="form"><label>${tr('Interval','अन्तराल')}<select id="auto-interval"><option value="30">30 min</option><option value="60">1 h</option><option value="360">6 h</option><option value="1440">${tr('Daily','दैनिक')}</option></select></label><label>${tr('Destination','गन्तव्य')}<select id="auto-dest"><option value="download">${tr('Browser download','ब्राउजर डाउनलोड')}</option><option value="folder">${tr('Sync folder','सिंक फोल्डर')}</option>${window.NepseAndroid?`<option value="android">${tr('Android folder','एन्ड्रोइड फोल्डर')}</option>`:''}</select></label></div><p class="bar"><button id="auto-choose">${tr('Choose folder','फोल्डर छान्नुहोस्')}</button><button id="auto-clear">${tr('Clear folder','फोल्डर हटाउनुहोस्')}</button><button id="auto-now">${tr('Back up now','अहिले ब्याकअप')}</button></p><small>${tr('Choose Documents/Backups on Android. Folder backups retain up to 45 app-created files; browser downloads cannot be cleaned automatically. Folder permission may need to be renewed.','एन्ड्रोइडमा Documents/Backups छान्नुहोस्। फोल्डरमा एपले बनाएका ४५ फाइल राखिन्छन्; डाउनलोड स्वतः हट्दैन।')}</small><p role="status" id="auto-status"></p></div>`);
+   v.insertAdjacentHTML('beforeend',`<div class="box"><h2>${tr('Automatic backup','स्वचालित ब्याकअप')}</h2><p><small>${tr('Runs only while the app is open. Backups contain local app data; keep them private.','एप खुला हुँदा मात्र चल्छ। ब्याकअपमा स्थानीय डाटा हुन्छ; सुरक्षित राख्नुहोस्।')}</small></p><p><label><input type="checkbox" id="auto-enabled" ${c.enabled?'checked':''}> ${tr('Enable automatic backup','स्वचालित ब्याकअप सक्षम गर्नुहोस्')}</label></p><div class="form"><label>${tr('Interval','अन्तराल')}<select id="auto-interval"><option value="30">30 min</option><option value="60">1 h</option><option value="360">6 h</option><option value="1440">${tr('Daily','दैनिक')}</option></select></label><label>${tr('Destination','गन्तव्य')}<select id="auto-dest"><option value="download">${tr('Browser download','ब्राउजर डाउनलोड')}</option><option value="folder">${tr('Sync folder','सिंक फोल्डर')}</option>${window.NepseAndroid?`<option value="android">${tr('Android folder','एन्ड्रोइड फोल्डर')}</option>`:''}${window.NepseDesktop?`<option value="desktop">${tr('Desktop sync folder','डेस्कटप सिंक फोल्डर')}</option>`:''}</select></label></div><p class="bar"><button id="auto-choose">${tr('Choose folder','फोल्डर छान्नुहोस्')}</button><button id="auto-clear">${tr('Clear folder','फोल्डर हटाउनुहोस्')}</button><button id="auto-now">${tr('Back up now','अहिले ब्याकअप')}</button></p><small>${tr('Choose Documents/Backups on Android. Folder backups retain up to 45 app-created files; browser downloads cannot be cleaned automatically. Folder permission may need to be renewed.','एन्ड्रोइडमा Documents/Backups छान्नुहोस्। फोल्डरमा एपले बनाएका ४५ फाइल राखिन्छन्; डाउनलोड स्वतः हट्दैन।')}</small><p role="status" id="auto-status"></p></div>`);
    document.getElementById('auto-interval').value=String(c.minutes);document.getElementById('auto-dest').value=c.destination;document.getElementById('auto-status').textContent=message||(meta().lastSuccess?tr('Last backup: ','अन्तिम ब्याकअप: ')+new Date(meta().lastSuccess).toLocaleString(ne?'ne-NP':'en-US'):tr('No backup run yet.','अहिलेसम्म ब्याकअप भएको छैन।'));
    const save=()=>{const next={enabled:document.getElementById('auto-enabled').checked,minutes:+document.getElementById('auto-interval').value,destination:document.getElementById('auto-dest').value};localStorage.setItem(CONFIG,JSON.stringify(next));const m=meta();if(next.destination!==c.destination)delete m.fingerprint;m.lastAttempt=0;saveMeta(m);setStatus(tr('Settings saved.','सेटिङ सुरक्षित भयो।'));if(next.enabled)run()};
    for(const id of ['auto-enabled','auto-interval','auto-dest'])document.getElementById(id).onchange=save;
@@ -593,20 +604,70 @@ function toggleWatch(sym){const w=watchSymbols();put('watchlist',w.includes(sym)
 function watchlist(v){const w=watchSymbols();v.innerHTML=`<h2>${T('Watchlist','निगरानी सूची')}</h2><div class="watch-actions"><input id="watch-symbol" placeholder="${T('Symbol','सिम्बोल')}" aria-label="${T('Symbol','सिम्बोल')}"><button id="watch-add">${T('Add','थप्नुहोस्')}</button><button id="watch-share">${T('Share list','सूची साझा गर्नुहोस्')}</button></div><div class="box">${w.map(sym=>{const s=data.find(x=>x.symbol===sym);return s?row(s,`${sig(s.signal)} · ${T('score','अंक')} ${s.score} <button data-watch-remove="${sym}">${T('Remove','हटाउनुहोस्')}</button>`):`<div class="row">${sym} · ${T('No current data','हालको डाटा छैन')} <button data-watch-remove="${sym}">${T('Remove','हटाउनुहोस्')}</button></div>`}).join('')||`<p>${T('Add shares to follow them here.','यहाँ निगरानी गर्न सेयर थप्नुहोस्।')}</p>`}</div><small>${T('Stored on this device. Sharing includes symbols only.','यस उपकरणमा सुरक्षित हुन्छ। साझामा सिम्बोल मात्र समावेश हुन्छ।')}</small>`;
  $('#watch-add').onclick=()=>{const sym=$('#watch-symbol').value.trim().toUpperCase();if(!data.some(s=>s.symbol===sym))return alert(T('Enter a valid symbol. Sync prices first.','सही सिम्बोल राख्नुहोस्। पहिले मूल्य सिंक गर्नुहोस्।'));if(!w.includes(sym))toggleWatch(sym);render()};
  $('#watch-share').onclick=async()=>{if(!w.length)return alert(T('Your watchlist is empty.','निगरानी सूची खाली छ।'));const text=`${T('NEPSE Sathi watchlist','नेप्से साथी निगरानी सूची')}: ${w.join(', ')}`;try{if(window.NepseAndroid)window.NepseAndroid.shareWatchlist(text);else if(navigator.share)await navigator.share({text});else if(navigator.clipboard){await navigator.clipboard.writeText(text);alert(T('Watchlist copied.','सूची प्रतिलिपि गरियो।'))}else prompt(T('Copy watchlist:','सूची प्रतिलिपि गर्नुहोस्:'),text)}catch(e){if(e.name!=='AbortError')prompt(T('Copy watchlist:','सूची प्रतिलिपि गर्नुहोस्:'),text)}}}
+// Daily index closes from the third-party YoNEPSE historical feed, not a live quote.
+const INDEX_URL='https://raw.githubusercontent.com/Shubhamnpk/yonepse/main/data/indices/';
+const INDEX_NAMES={BANKSUBIND:'Banking',DEVBANKIND:'Development Bank',FININD:'Finance',HOTELIND:'Hotels & Tourism',HYDPOWIND:'Hydropower',INVIDX:'Investment',LIFINSIND:'Life Insurance',MANPROCIND:'Manufacturing & Processing',MICRFININD:'Microfinance',MUTUALIND:'Mutual Fund',NONLIFIND:'Non-Life Insurance',OTHERSIND:'Others',TRDIND:'Trading'};
+let indexSeries={},indexStatus='loading';
+function parseIndexMonths(months){
+ const out={};
+ for(const month of months){if(!Array.isArray(month?.dates)||!month.series||!Array.isArray(month.columns))continue;
+  const di=month.columns.indexOf('dateIndex'),ci=month.columns.indexOf('close');if(di<0||ci<0)continue;
+  for(const key of ['NEPSE',...Object.keys(INDEX_NAMES)]){if(!Array.isArray(month.series[key]))continue;
+   for(const row of month.series[key]){if(!Array.isArray(row)||!Number.isInteger(row[di]))continue;const d=month.dates[row[di]],v=row[ci];
+    if(typeof d!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(d)||!Number.isFinite(v)||v<=0)continue;
+    (out[key]??={})[d]=v;
+   }
+  }
+ }
+ return Object.fromEntries(Object.entries(out).map(([k,days])=>[k,Object.entries(days).sort((a,b)=>a[0].localeCompare(b[0])).slice(-90).map(([d,value])=>({d,value}))]));
+}
+async function refreshIndex(){
+ const ctrl=new AbortController(),timer=setTimeout(()=>ctrl.abort(),15000);
+ try{
+  const read=async path=>{const r=await fetch(INDEX_URL+path,{signal:ctrl.signal});if(!r.ok)throw Error('Index feed unavailable');return r.json()};
+  const manifest=await read('manifest.json');const months=(Array.isArray(manifest.availableMonths)?manifest.availableMonths:[]).filter(x=>typeof x==='string'&&/^\d{4}-(0[1-9]|1[0-2])$/.test(x)).sort().slice(-3);
+  if(!months.length)throw Error('No index months');
+  const parsed=parseIndexMonths(await Promise.all(months.map(m=>read('monthly/'+m+'.json'))));if(!parsed.NEPSE?.length)throw Error('No NEPSE index');
+  indexSeries=parsed;indexStatus='ready';try{localStorage.setItem('nepse_index_cache_v1',JSON.stringify(parsed))}catch{}
+ }catch(e){indexStatus='unavailable';console.warn('Index data unavailable',e)}finally{clearTimeout(timer);if(tab==='picks')render()}
+}
+function indexOverview(){
+ const series=indexSeries.NEPSE||[],last=series.at(-1),prev=series.at(-2),fmt=d=>calendarFormat(d,calendarMode,ne);
+ if(!last)return `<section class="box"><h2>NEPSE ${T('index','सूचकांक')}</h2><p>${indexStatus==='loading'?T('Loading index data…','सूचकांक ल्याउँदै…'):T('Index data unavailable. Check your connection and refresh.','सूचकांक उपलब्ध छैन। इन्टरनेट जाँचेर फेरि खोल्नुहोस्।')}</p></section>`;
+ const delta=prev?last.value-prev.value:null,pct=prev?delta/prev.value*100:null;
+ const lo=Math.min(...series.map(x=>x.value)),hi=Math.max(...series.map(x=>x.value)),range=hi-lo||1;
+ const points=series.map((x,i)=>`${series.length===1?300:10+i*580/(series.length-1)},${90-(x.value-lo)/range*75}`).join(' ');
+ const dated=Date.now()-Date.parse(last.d+'T00:00:00Z')>5*864e5;
+ const sectors=Object.entries(INDEX_NAMES).map(([key,name])=>{const rows=indexSeries[key]||[],x=rows.at(-1),p=rows.at(-2);return x?{name,x,p}:null}).filter(Boolean);
+ return `<section class="box"><h2>NEPSE ${T('index','सूचकांक')}</h2><p><b style="font-size:1.7em">${last.value.toFixed(2)}</b> ${delta===null?'':`<span class="${delta<0?'dn':'up'}">${delta>=0?'+':''}${delta.toFixed(2)} (${pct>=0?'+':''}${pct.toFixed(2)}%)</span>`}<br><small>${T('Close as of','बन्द मिति')} ${esc(fmt(last.d))}${dated?' ⚠ '+T('Data may be stale','डाटा पुरानो हुन सक्छ'):''}${indexStatus==='unavailable'?' · '+T('Cached; refresh failed','सुरक्षित डाटा; अद्यावधिक असफल'):''}</small></p>
+ <svg viewBox="0 0 600 105" role="img" aria-label="${T('NEPSE closing index chart','नेप्से बन्द सूचकांक चार्ट')}" style="width:100%;height:120px"><polyline fill="none" stroke="#16a085" stroke-width="3" points="${points}"/><circle cx="${series.length===1?300:590}" cy="${90-(last.value-lo)/range*75}" r="3" fill="#16a085"/></svg><div style="display:flex;justify-content:space-between"><small>${esc(fmt(series[0].d))}</small><small>${esc(fmt(last.d))}</small></div><small>${T('Range','सीमा')}: ${lo.toFixed(2)} – ${hi.toFixed(2)} · ${T('Daily closes; latest available, not live. Source: YoNEPSE.','दैनिक बन्द मूल्य; पछिल्लो उपलब्ध, प्रत्यक्ष होइन। स्रोत: YoNEPSE।')}</small></section>
+ <section class="box"><h2>${T('Sector indices','क्षेत्रगत सूचकांक')}</h2>${sectors.map(({name,x,p})=>{const ch=p?(x.value/p.value-1)*100:null;return `<div class="row"><div><b>${esc(name)}</b><br><small>${esc(fmt(x.d))}</small></div><div style="text-align:right">${x.value.toFixed(2)}<br><small class="${ch<0?'dn':'up'}">${ch===null?'—':(ch>=0?'+':'')+ch.toFixed(2)+'%'}</small></div></div>`}).join('')||T('No sector indices available.','क्षेत्रगत सूचकांक उपलब्ध छैन।')}<p><small>${T('Change versus each index’s previous available close; dates may differ.','प्रत्येक सूचकांकको अघिल्लो उपलब्ध बन्द मूल्यसँग तुलना; मिति फरक हुन सक्छ।')}</small></p></section>`;
+}
+try{const cached=JSON.parse(localStorage.getItem('nepse_index_cache_v1')||'{}');if(cached&&typeof cached==='object'){const months=[];for(const [key,rows] of Object.entries(cached)){if(!Array.isArray(rows))continue;months.push({dates:rows.map(x=>x.d),columns:['dateIndex','close'],series:{[key]:rows.map((x,i)=>[i,x.value])}})}indexSeries=parseIndexMonths(months)}}catch{}
+
+function moreTools(v){
+ const groups=new Map();
+ for(const s of data){if(s.change==null||s.score==null||!Number.isFinite(Number(s.change))||!Number.isFinite(Number(s.score)))continue;const k=s.sector||'Unclassified';if(!groups.has(k))groups.set(k,[]);groups.get(k).push(s)}
+ const sections=[...groups].map(([name,items])=>({name,items,change:items.reduce((a,s)=>a+Number(s.change),0)/items.length,score:items.reduce((a,s)=>a+Number(s.score),0)/items.length})).sort((a,b)=>b.score-a.score);
+ v.innerHTML=`<div class="box"><h2>${T('Market by sector','क्षेत्र अनुसार बजार')}</h2>${sections.map(x=>`<div class="row"><div><b>${esc(sectorName(x.name))}</b><br><small>${x.items.length} ${T('shares','सेयर')} · ${x.items.filter(s=>s.signal==='BUY').length} ${T('buy signals','किन्ने संकेत')}</small></div><div>${x.change.toFixed(2)}%<br><small>${T('Average score','औसत अंक')} ${x.score.toFixed(1)}</small></div></div>`).join('')||T('Sync prices first','पहिले मूल्य सिंक गर्नुहोस्')}<p><small>${T('Equal-weighted averages of available shares, not the official NEPSE index.','उपलब्ध सेयरको समान भारित औसत; आधिकारिक नेप्से सूचकांक होइन।')}</small></p></div>
+ <div class="box"><h2>WACC</h2><p>${T('Enter one purchase per line: units and price, separated by a space. Use zero price for bonus shares.','प्रत्येक लाइनमा कित्ता र मूल्य लेख्नुहोस्। बोनस सेयरको मूल्य शून्य राख्नुहोस्।')}</p><textarea id="wacc-lines" rows="4" style="width:100%"></textarea><button id="wacc-calc">${T('Calculate','गणना')}</button><p id="wacc-result" aria-live="polite"></p></div>
+ <div class="box"><h2>${T('Investment glossary','लगानी शब्दकोश')}</h2><p><b>WACC</b> — ${T('Weighted average cost per share.','प्रति सेयर भारित औसत लागत।')}</p><p><b>RSI</b> — ${T('A momentum indicator on a 0–100 scale.','०–१०० मापनको गति सूचक।')}</p><p><b>MACD</b> — ${T('An indicator comparing moving averages.','चल औसत तुलना गर्ने सूचक।')}</p><p><b>${T('Book close','बुक क्लोज')}</b> — ${T('A date relevant to determining shareholder entitlement; verify the applicable record date.','सेयरधनीको हक निर्धारणसँग सम्बन्धित मिति; लागू रेकर्ड मिति जाँच्नुहोस्।')}</p><p><b>${T('Bonus shares','बोनस सेयर')}</b> — ${T('Additional shares issued to shareholders.','सेयरधनीलाई जारी गरिएका थप सेयर।')}</p><p><b>P/E</b> — ${T('Price divided by earnings per share.','मूल्यलाई प्रति सेयर आम्दानीले भाग गरेको अनुपात।')}</p><p><b>P/BV</b> — ${T('Price divided by book value per share.','मूल्यलाई प्रति सेयर नेटवर्थले भाग गरेको अनुपात।')}</p></div>`;
+ $('#wacc-calc').onclick=()=>{let quantity=0,cost=0;const lines=$('#wacc-lines').value.split('\n').filter(x=>x.trim());for(const line of lines){const parts=line.trim().split(/[\s,]+/);const q=Number(parts[0]),p=Number(parts[1]);if(parts.length!==2||!Number.isFinite(q)||q<=0||!Number.isFinite(p)||p<0){$('#wacc-result').textContent=T('Check each line: enter positive units and a non-negative price.','हरेक लाइनमा सही कित्ता र मूल्य राख्नुहोस्।');return}quantity+=q;cost+=q*p;if(!Number.isFinite(quantity)||!Number.isFinite(cost)){$('#wacc-result').textContent=T('Values are too large.','मान धेरै ठूलो छ।');return}}$('#wacc-result').textContent=quantity?`${quantity} ${T('units','कित्ता')} · WACC ${(cost/quantity).toFixed(2)}`:T('Enter at least one line.','कम्तीमा एक लाइन राख्नुहोस्।')};
+}
 function render(){
  $('#meta').textContent=date?T(`Prices as of ${calendarFormat(date,calendarMode,ne)}, ${data.length} active shares`,`${calendarFormat(date,calendarMode,ne)} सम्मको मूल्य, ${data.length} सेयर`):T('No data yet. Press Sync prices.','डाटा छैन। सिंक थिच्नुहोस्।');
  if(date && (Date.now()-Date.parse(date+'T00:00:00Z'))/864e5>5)$('#meta').textContent+=T(' ⚠ Data may be stale (over 5 calendar days); check market holidays.',' ⚠ डाटा पुरानो हुन सक्छ; बिदा जाँच्नुहोस्।');
  document.documentElement.lang=ne?'ne':'en';$('#backup-open').textContent=T('Backup','ब्याकअप');$('#calendar-toggle').textContent=calendarMode.toUpperCase();$('#calendar-toggle').title=T('Switch calendar','पात्रो परिवर्तन गर्नुहोस्');
  $('#sync').textContent=T('Sync prices','मूल्य सिंक');$('#lang').textContent=T('नेपाली','English');
  $('#note').textContent=T('Technical signals only, not investment advice. Prices are not adjusted for bonus or right shares.','यो प्राविधिक संकेत मात्र हो, लगानी सल्लाह होइन। बोनस/हकप्रद समायोजन गरिएको छैन।');
- $('nav').innerHTML=[['picks','Top picks','उत्कृष्ट'],['all','All shares','सबै'],['watch','Watchlist','निगरानी'],['port','Portfolio','पोर्टफोलियो'],['ev','Alerts','सूचना'],['paper','Paper','अभ्यास']].map(t=>`<button data-t="${t[0]}" class="${tab==t[0]?'on':''}">${T(t[1],t[2])}</button>`).join('');
+ $('nav').innerHTML=[['picks','Top picks','उत्कृष्ट'],['all','All shares','सबै'],['watch','Watchlist','निगरानी'],['port','Portfolio','पोर्टफोलियो'],['ev','Alerts','सूचना'],['paper','Paper','अभ्यास'],['more','More','थप']].map(t=>`<button data-t="${t[0]}" class="${tab==t[0]?'on':''}">${T(t[1],t[2])}</button>`).join('');
  const v=$('#view');
- if(tab=='picks'){
+ if(tab=='more'){moreTools(v)}else if(tab=='picks'){
   const secs=[...new Set(data.map(s=>s.sector))].filter(x=>x!='Unclassified').sort();
   if(!secs.includes(sec))sec='';
   const n=f=>data.filter(f).length, stat=(x,l,k)=>`<div><b class="${k}">${x}</b><small>${l}</small></div>`;
   const top=data.length?`<div class="stats">${stat(n(s=>s.change>0),T('Rising','बढेका'),'up')}${stat(n(s=>s.change<0),T('Falling','घटेका'),'dn')}${stat(n(s=>s.signal=='BUY'),T('Buy signals','किन्ने संकेत'),'up')}</div><div class="chips">${['',...secs].map(c=>`<button data-c="${c}" class="${sec==c?'on':''}">${c?sectorName(c):T('All sectors','सबै क्षेत्र')}</button>`).join('')}</div>`:`<div class="box"><p>${T('Press Sync prices to download the latest data.','ताजा डाटा ल्याउन मूल्य सिंक थिच्नुहोस्।')}</p></div>`;
-  v.innerHTML=top+secs.filter(c=>!sec||c==sec).map(c=>{const a=data.filter(s=>s.sector==c).sort((a,b)=>b.score-a.score);
+  v.innerHTML=indexOverview()+top+secs.filter(c=>!sec||c==sec).map(c=>{const a=data.filter(s=>s.sector==c).sort((a,b)=>b.score-a.score);
    const list=(l,t,k)=>`<div class="box"><h2 class="${k}">${t}</h2>${l.slice(0,5).map(s=>row(s)).join('')||`<p><small>${T('No clear signal today','आज स्पष्ट संकेत छैन')}</small></p>`}</div>`;
    return `<h2>${sectorName(c)}</h2><div class="grid">${list(a.filter(s=>s.signal=='BUY'),T('Buy','किन्ने'),'up')}${list(a.filter(s=>s.signal=='SELL').reverse(),T('Sell','बेच्ने'),'dn')}</div>`}).join('');
  }else if(tab=='all'){
@@ -651,5 +712,5 @@ $('#lang').onclick=()=>{ne=!ne;localStorage.setItem('language',ne?'ne':'en');EV=
 $('#calendar-toggle').onclick=()=>{calendarMode=calendarMode==='ad'?'bs':'ad';localStorage.setItem('calendar',calendarMode);render()};
 $('#sync').onclick=async e=>{const b=e.target;b.disabled=true;b.textContent=T('Syncing…','सिंक हुँदै…');
  try{await api('/api/sync',{method:'POST'});await load()}catch(x){alert(x.message);render()}b.disabled=false};
-installPortfolioTools();autoBackup.install();load();
+installPortfolioTools();autoBackup.install();refreshIndex();$('#sync').addEventListener('click',refreshIndex);load();
 </script></body></html>

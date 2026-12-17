@@ -40,6 +40,7 @@ const excelBackup=(()=>{
  async function download(){
   try{const snapshot=await autoBackup.snapshotForExport();if(snapshot.omitted&&!confirm(tr('Some large items are omitted from this backup. Continue?','यो ब्याकअपबाट केही ठूला वस्तु हटाइएका छन्। जारी राख्ने?')))return;const bytes=await create(snapshot),name='nepse-sathi-backup-'+new Date().toISOString().replace(/[:.]/g,'-')+'.xlsx';
    if(window.NepseAndroid?.saveExcelBackup){window.NepseAndroid.saveExcelBackup(name,toBase64(bytes));return}
+   if(window.NepseDesktop?.saveBackupFile){await window.NepseDesktop.saveBackupFile(name,bytes);return}
    const url=URL.createObjectURL(new Blob([bytes],{type:MIME})),a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
   }catch(e){alert(tr('Excel backup failed: ','एक्सेल ब्याकअप भएन: ')+(e.message||e))}
  }

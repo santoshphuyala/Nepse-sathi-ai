@@ -10,3 +10,7 @@ android/local.properties
 *.apk
 
 node_modules/
+desktop/app/
+desktop/dist/
+
+desktop/src-tauri/target/

@@ -43,9 +43,10 @@ function importCSV(text){
  const unique=Array.from(new Map(got.map(h=>[h.s,h])).values());
  put('port',[...old.filter(h=>!unique.some(g=>g.s===h.s)),...unique]);return unique.length;
 }
-function backup(){
+async function backup(){
  const payload={app:'nepse-sathi',version:2,port:get('port'),paper:acct(),watchlist:watchSymbols(),language:ne?'ne':'en',calendar:calendarMode};
  if(window.NepseAndroid){window.NepseAndroid.saveBackup(JSON.stringify(payload));return}
+ if(window.NepseDesktop?.saveBackupFile){try{await window.NepseDesktop.saveBackupFile(`nepse-sathi-backup-${new Date().toISOString().slice(0,10)}.json`,JSON.stringify(payload))}catch(e){alert(T('Backup failed: ','ब्याकअप भएन: ')+(e.message||e))}return}
  const a=document.createElement('a'),url=URL.createObjectURL(new Blob([JSON.stringify(payload)],{type:'application/json'}));
  a.href=url;a.download=`nepse-sathi-backup-${new Date().toISOString().slice(0,10)}.json`;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
 }

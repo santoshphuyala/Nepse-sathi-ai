@@ -1,0 +1,12 @@
+{
+  "name": "nepse-sathi-desktop",
+  "version": "1.0.0",
+  "description": "NEPSE Sathi Tauri desktop application",
+  "private": true,
+  "scripts": {
+    "prepare:app": "node prepare.cjs",
+    "test:rust": "cd src-tauri && cargo test",
+    "build:win": "npm run prepare:app && tauri build --bundles nsis"
+  },
+  "devDependencies": {"@tauri-apps/cli": "2.13.1"}
+}

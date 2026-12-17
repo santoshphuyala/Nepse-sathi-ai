@@ -11,6 +11,7 @@ const c=vm.createContext({
  T:(e)=>e, sig:s=>s, row:s=>s.symbol,
  navigator:{share:async x=>{shared=x.text}}, render:()=>renders++, alert:()=>{}, prompt:()=>{},
 });
+c.window=c;
 vm.runInContext(code,c);
 (async()=>{
  const v={}; c.watchlist(v);

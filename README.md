@@ -41,3 +41,33 @@ Use the AD/BS button to change displayed dates and notice-filter pickers. The su
 Use **Watchlist** or the button in a share's details to follow symbols. The list is stored only in this browser. Share sends symbols as text using the device share sheet, clipboard, or a copy prompt; it does not include holdings or account information. The standalone HTML embeds its calendar data and works as a single file (live data still needs internet).
 
 Portfolio supports importing Meroshare My Shares or My WACC CSV files, and exporting/restoring a local JSON backup. Current backups include the watchlist and preferences; older portfolio/paper backups remain supported. Company fundamentals are fetched from the yonepse feed in each share’s details and may be missing or outdated.
+
+## Android debug build
+
+The `android/` project packages the standalone mobile page in a WebView; it does not use the FastAPI server or require `NEPSE_API_TOKEN`. Internet and an up-to-date Android System WebView are required for live prices, notices, and fundamentals. The page and calendar remain bundled locally, while prices can be cached on the device. The app uses its own local storage, separate from the phone browser. AI commentary is not available in this standalone build. Import/restore uses Android's document picker, backup uses the Android save dialog, and watchlist sharing uses the system share sheet. Financial data is third-party and must be independently verified.
+
+For a local **debug-only** APK, install JDK 17, Android SDK Platform 35 and Build Tools 35.0.0, then set `ANDROID_HOME` (or `ANDROID_SDK_ROOT`) and run:
+
+```sh
+cd android
+./gradlew assembleDebug
+# Windows: gradlew.bat assembleDebug
+```
+
+The debug-signed APK is `android/app/build/outputs/apk/debug/app-debug.apk`. Install it on a test device with `adb install -r app/build/outputs/apk/debug/app-debug.apk` or transfer it to the device and allow installation from that source. Debug keys are not suitable for a production release. The **Android debug APK** GitHub Actions workflow can also build an artifact when run from a pushed branch; it is retained for 14 days. Do not use a debug build for production or enter sensitive account credentials. Upstream GitHub feeds may impose rate limits or be unavailable; there is no guarantee of offline market updates.
+
+## Optional automatic backups
+
+In **Portfolio → Automatic backup**, enable the feature and choose 30 minutes, hourly, six hours or daily. The scheduler runs only while the app is open; after reopening, an overdue backup is attempted. Each scheduled run produces a JSON snapshot and a matching Excel workbook; a SHA-256 fingerprint skips unchanged snapshots. A snapshot includes all localStorage entries (except backup runtime metadata) and enumerable IndexedDB databases, stores, indexes and values; the app does not maintain separate user files. The folder handle and retention metadata are intentionally excluded. Session-only credentials are not included. If a browser cannot enumerate IndexedDB, backup fails rather than silently excluding databases.
+
+Choose **Sync folder** on a supported Chromium desktop browser in a secure context and select the local folder managed by Dropbox or Drive for desktop. Folder permission may need to be renewed after a restart. On Android choose **Android folder** and select or create `Documents/Backups` with the system document picker; Android grants the app access only after you select the folder. This project uses a native WebView wrapper, not Capacitor. **Browser download** is the fallback; browser security may require download confirmation and downloaded files cannot be pruned automatically. Folder destinations retain up to 45 app-created, unmodified automatic backups per format; manually created or edited files are never intentionally removed. The folder must remain writable. No cloud credentials are used.
+
+If a snapshot exceeds roughly 32 MB, large strings, binary values and blobs are omitted and the status reports that fact; the reduced snapshot still contains fingerprints for omitted items. A snapshot that is still too large fails without writing. Restore an automatic JSON backup through **Portfolio → Restore backup**. A full restore replaces the IndexedDB databases named in the snapshot and restores captured localStorage keys; omitted data cannot be recovered. Close other tabs and export a current manual backup first: restore is not transactional, and automatic backups are disabled on restore. Store these files privately; they contain portfolio data and any other persistent app data.
+
+For JavaScript backup tests, run `npm ci` followed by `npm run test:backup`, `npm run test:excel` and `npm run test:ui`.
+
+## Excel backup and daily prices
+
+Use the **Backup** button in the header (or open **Portfolio**) to find **Excel backup (.xlsx)** and **Restore Excel (.xlsx)**. Scheduled backups create both `.json` and `.xlsx` files, and a browser may ask for permission to download multiple files. The `Daily Prices` worksheet records one row per symbol and its actual market date. Prices are recorded locally **when this installation loads or syncs market data**; days when it was not open are not backfilled. Refreshes for the same symbol and date replace that day's value. The workbook also has Portfolio, Watchlist, Paper Account, About and Snapshot sheets. The Snapshot sheet contains the canonical full backup used for restore; editing the visible report sheets does not change restored data.
+
+Only restore workbooks you trust. Compressed files are limited to 32 MB and the app checks ZIP directory expansion limits before reading. Excel export includes third-party ExcelJS (MIT; see `static/vendor/EXCELJS-LICENSE.txt`). The mobile page embeds the Excel library for offline workbook generation, although live prices still need internet. Android uses the existing native wrapper and document picker, not Capacitor.

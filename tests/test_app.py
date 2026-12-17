@@ -56,6 +56,7 @@ def test_load_validates_filters_and_deduplicates():
     assert list(snap['stocks']) == ['NABIL']
     assert len(snap['history']['NABIL']) == 69
     assert snap['date'] == '2025-03-11'
+    assert snap['stocks']['NABIL']['as_of'] == '2025-03-11'
 
 
 def test_no_valid_data_does_not_replace_snapshot():
@@ -117,6 +118,11 @@ def test_ai_requires_token_and_hides_upstream_errors(monkeypatch):
 
 def test_calendar_assets_served():
     client = TestClient(main.app)
+    assert client.get('/').headers['cache-control'] == 'no-cache'
     assert 'calendarBSToAD' in client.get('/calendar.js').text
     assert 'BS_CAL_Y1=2199' in client.get('/bs-calendar-data.js').text
     assert 'importCSV' in client.get('/portfolio-tools.js').text
+    assert 'makeSnapshot' in client.get('/auto-backup.js').text
+    assert 'priceHistory' in client.get('/price-history.js').text
+    assert 'excelBackup' in client.get('/excel-backup.js').text
+    assert client.get('/exceljs.min.js').status_code == 200

@@ -96,7 +96,7 @@ def load(blob):
         stale = (latest - pd.to_datetime(df.published_date.iloc[-1])).days > 10
         if stale or df.traded_amount.tail(20).mean() < 500_000: continue  # delisted or illiquid
         info, history[sym] = analyse(df)
-        stocks[sym] = {"symbol": sym, "sector": SECTOR_OF.get(sym, "Unclassified"), **info}
+        stocks[sym] = {"symbol": sym, "sector": SECTOR_OF.get(sym, "Unclassified"), "as_of": str(df.published_date.iloc[-1].date()), **info}
     if not stocks:
         raise ValueError("No eligible stocks found in the download")
     return {"date": str(latest.date()), "stocks": stocks, "history": history}
@@ -106,7 +106,7 @@ if CACHE.exists():
     except Exception as e: print("Cache ignored:", e)
 
 @app.get("/")
-def home(): return FileResponse(BASE / "static" / "index.html")
+def home(): return FileResponse(BASE / "static" / "index.html", headers={"Cache-Control": "no-cache"})
 
 @app.get("/extra.js")
 def extra(): return FileResponse(BASE / "static" / "extra.js")
@@ -128,6 +128,18 @@ def authorize(request: Request, action: str):
         if len(recent) >= (2 if action == "sync" else 10):
             raise HTTPException(429, "Too many requests; try again later")
         requests_seen[action] = recent + [now]
+
+@app.get("/price-history.js")
+def price_history_script(): return FileResponse(BASE / "static" / "price-history.js")
+
+@app.get("/excel-backup.js")
+def excel_backup_script(): return FileResponse(BASE / "static" / "excel-backup.js")
+
+@app.get("/exceljs.min.js")
+def exceljs_script(): return FileResponse(BASE / "static" / "vendor" / "exceljs.min.js")
+
+@app.get("/auto-backup.js")
+def auto_backup_script(): return FileResponse(BASE / "static" / "auto-backup.js")
 
 @app.get("/portfolio-tools.js")
 def portfolio_tools(): return FileResponse(BASE / "static" / "portfolio-tools.js")

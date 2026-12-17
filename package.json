@@ -1,0 +1,16 @@
+{
+  "name": "nepse-sathi-tests",
+  "private": true,
+  "scripts": {
+    "test:backup": "node tests/test_auto_backup.js",
+    "test:excel": "node tests/test_excel_backup.js",
+    "test:ui": "node tests/test_backup_ui.js"
+  },
+  "devDependencies": {
+    "fake-indexeddb": "6.2.4",
+    "jsdom": "26.1.0"
+  },
+  "dependencies": {
+    "exceljs": "4.4.0"
+  }
+}

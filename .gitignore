@@ -4,3 +4,9 @@ __pycache__/
 .pytest_cache/
 nepse.zip
 .env
+android/.gradle/
+android/**/build/
+android/local.properties
+*.apk
+
+node_modules/

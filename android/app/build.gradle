@@ -1,0 +1,22 @@
+plugins { id 'com.android.application' }
+
+android {
+    namespace 'com.nepsesathi.debug'
+    compileSdk 35
+    defaultConfig {
+        applicationId 'com.nepsesathi.debug'
+        minSdk 26
+        targetSdk 34
+        versionCode 1
+        versionName '1.0-debug'
+    }
+}
+
+// The mobile page is the single source of truth; never package a stale copy.
+tasks.register('copyMobilePage', Copy) {
+    from(rootProject.file('../nepse-sathi-mobile.html'))
+    into(layout.buildDirectory.dir('generated/mobile-assets'))
+    rename { 'index.html' }
+}
+android.sourceSets.main.assets.srcDir(layout.buildDirectory.dir('generated/mobile-assets'))
+tasks.named('preBuild').configure { dependsOn tasks.named('copyMobilePage') }

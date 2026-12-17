@@ -42,7 +42,54 @@ nav button{padding:6px 2px;font-size:.9rem}.form{display:grid;grid-template-colu
 <div class="bar"><button id="sync">Sync prices</button><button id="calendar-toggle" aria-label="Toggle AD or BS">AD / BS</button><button id="lang">नेपाली</button></div></div></header>
 <main class="wrap"><nav></nav><div id="view"></div><p><small id="note"></small></p></main>
 <dialog></dialog>
-<script src="static/bs-calendar-data.js"></script><script src="static/calendar.js"></script>
+<script>/* BS calendar data 2000-2199 BS, generated from bs_calendar_2000_2199.json */
+window.BS_CAL_Y0=2000;window.BS_CAL_Y1=2199;window.BS_CAL_BASE=Date.UTC(1943,3,14);window.BS_CAL_DAY=864e5;
+window.BS_CAL_L={2000:[30,32,31,32,31,30,30,30,29,30,29,31],2001:[31,31,32,31,31,31,30,29,30,29,30,30],2002:[31,31,32,32,31,30,30,29,30,29,30,30],2003:[31,32,31,32,31,30,30,30,29,29,30,31],2004:[30,32,31,32,31,30,30,30,29,30,29,31],2005:[31,31,32,31,31,31,30,29,30,29,30,30],2006:[31,31,32,32,31,30,30,29,30,29,30,30],2007:[31,32,31,32,31,30,30,30,29,29,30,31],2008:[31,31,31,32,31,31,29,30,30,29,29,31],2009:[31,31,32,31,31,31,30,29,30,29,30,30],2010:[31,31,32,32,31,30,30,29,30,29,30,30],2011:[31,32,31,32,31,30,30,30,29,29,30,31],2012:[31,31,31,32,31,31,29,30,30,29,30,30],2013:[31,31,32,31,31,31,30,29,30,29,30,30],2014:[31,31,32,32,31,30,30,29,30,29,30,30],2015:[31,32,31,32,31,30,30,30,29,29,30,31],2016:[31,31,31,32,31,31,29,30,30,29,30,30],2017:[31,31,32,31,31,31,30,29,30,29,30,30],2018:[31,32,31,32,31,30,30,29,30,29,30,30],2019:[31,32,31,32,31,30,30,30,29,30,29,31],2020:[31,31,31,32,31,31,30,29,30,29,30,30],2021:[31,31,32,31,31,31,30,29,30,29,30,30],2022:[31,32,31,32,31,30,30,30,29,29,30,30],2023:[31,32,31,32,31,30,30,30,29,30,29,31],2024:[31,31,31,32,31,31,30,29,30,29,30,30],2025:[31,31,32,31,31,31,30,29,30,29,30,30],2026:[31,32,31,32,31,30,30,30,29,29,30,31],2027:[30,32,31,32,31,30,30,30,29,30,29,31],2028:[31,31,32,31,31,31,30,29,30,29,30,30],2029:[31,31,32,31,32,30,30,29,30,29,30,30],2030:[31,32,31,32,31,30,30,30,29,29,30,31],2031:[30,32,31,32,31,30,30,30,29,30,29,31],2032:[31,31,32,31,31,31,30,29,30,29,30,30],2033:[31,31,32,32,31,30,30,29,30,29,30,30],2034:[31,32,31,32,31,30,30,30,29,29,30,31],2035:[30,32,31,32,31,31,29,30,30,29,29,31],2036:[31,31,32,31,31,31,30,29,30,29,30,30],2037:[31,31,32,32,31,30,30,29,30,29,30,30],2038:[31,32,31,32,31,30,30,30,29,29,30,31],2039:[31,31,31,32,31,31,29,30,30,29,30,30],2040:[31,31,32,31,31,31,30,29,30,29,30,30],2041:[31,31,32,32,31,30,30,29,30,29,30,30],2042:[31,32,31,32,31,30,30,30,29,29,30,31],2043:[31,31,31,32,31,31,29,30,30,29,30,30],2044:[31,31,32,31,31,31,30,29,30,29,30,30],2045:[31,32,31,32,31,30,30,29,30,29,30,30],2046:[31,32,31,32,31,30,30,30,29,29,30,31],2047:[31,31,31,32,31,31,30,29,30,29,30,30],2048:[31,31,32,31,31,31,30,29,30,29,30,30],2049:[31,32,31,32,31,30,30,30,29,29,30,30],2050:[31,32,31,32,31,30,30,30,29,30,29,31],2051:[31,31,31,32,31,31,30,29,30,29,30,30],2052:[31,31,32,31,31,31,30,29,30,29,30,30],2053:[31,32,31,32,31,30,30,30,29,29,30,30],2054:[31,32,31,32,31,30,30,30,29,30,29,31],2055:[31,31,32,31,31,31,30,29,30,29,30,30],2056:[31,31,32,31,32,30,30,29,30,29,30,30],2057:[31,32,31,32,31,30,30,30,29,29,30,31],2058:[30,32,31,32,31,30,30,30,29,30,29,31],2059:[31,31,32,31,31,31,30,29,30,29,30,30],2060:[31,31,32,32,31,30,30,29,30,29,30,30],2061:[31,32,31,32,31,30,30,30,29,29,30,31],2062:[31,31,31,32,31,31,29,30,29,30,29,31],2063:[31,31,32,31,31,31,30,29,30,29,30,30],2064:[31,31,32,32,31,30,30,29,30,29,30,30],2065:[31,32,31,32,31,30,30,30,29,29,30,31],2066:[31,31,31,32,31,31,29,30,30,29,29,31],2067:[31,31,32,31,31,31,30,29,30,29,30,30],2068:[31,31,32,32,31,30,30,29,30,29,30,30],2069:[31,32,31,32,31,30,30,30,29,29,30,31],2070:[31,31,31,32,31,31,29,30,30,29,30,30],2071:[31,31,32,31,31,31,30,29,30,29,30,30],2072:[31,32,31,32,31,30,30,29,30,29,30,30],2073:[31,32,31,32,31,30,30,30,29,29,30,31],2074:[31,31,31,32,31,31,30,29,30,29,30,30],2075:[31,31,32,31,31,31,30,29,30,29,30,30],2076:[31,32,31,32,31,30,30,30,29,29,30,30],2077:[31,32,31,32,31,30,30,30,29,30,29,31],2078:[31,31,31,32,31,31,30,29,30,29,30,30],2079:[31,31,32,31,31,31,30,29,30,29,30,30],2080:[31,32,31,32,31,30,30,30,29,29,30,30],2081:[31,32,31,32,31,30,30,30,29,30,29,31],2082:[31,31,32,31,31,31,30,29,30,29,30,30],2083:[31,31,32,31,31,31,30,29,30,29,30,30],2084:[31,31,32,31,31,30,30,30,29,30,30,30],2085:[31,32,31,32,30,31,30,30,29,30,30,30],2086:[30,32,31,32,31,30,30,30,29,30,30,30],2087:[31,31,32,31,31,31,30,30,29,30,30,30],2088:[30,31,32,32,30,31,30,30,29,30,30,30],2089:[30,32,31,32,31,30,30,30,29,30,30,30],2090:[30,32,31,32,31,30,30,30,29,30,30,30],2091:[31,31,32,32,31,30,30,29,30,29,30,30],2092:[31,32,31,32,31,30,30,30,29,29,30,31],2093:[31,31,31,32,31,31,29,30,30,29,29,31],2094:[31,31,32,31,31,31,30,29,30,29,30,30],2095:[31,31,32,32,31,30,30,29,30,29,30,30],2096:[31,32,31,32,31,30,30,30,29,29,30,31],2097:[31,31,31,32,31,31,29,30,30,29,30,30],2098:[31,31,32,31,31,31,30,29,30,29,30,30],2099:[31,31,32,32,31,30,30,29,30,29,30,30],2100:[31,32,31,32,31,30,30,30,29,29,30,31],2101:[31,31,31,32,31,31,29,30,30,29,30,30],2102:[31,31,32,31,31,31,30,29,30,29,30,30],2103:[31,32,31,32,31,30,30,29,30,29,30,30],2104:[31,32,31,32,31,30,30,30,29,30,29,31],2105:[31,31,31,32,31,31,30,29,30,29,30,30],2106:[31,31,32,31,31,31,30,29,30,29,30,30],2107:[31,32,31,32,31,30,30,30,29,29,30,30],2108:[31,32,31,32,31,30,30,30,29,30,29,31],2109:[31,31,31,32,31,31,30,29,30,29,30,30],2110:[31,31,32,31,31,31,30,29,30,29,30,30],2111:[31,32,31,32,31,30,30,30,29,29,30,30],2112:[31,32,31,32,31,30,30,30,29,30,29,31],2113:[31,31,32,31,31,31,30,29,30,29,30,30],2114:[31,31,32,31,32,30,30,29,30,29,30,30],2115:[31,32,31,32,31,30,30,30,29,29,30,31],2116:[30,32,31,32,31,30,30,30,29,30,29,31],2117:[31,31,32,31,31,31,30,29,30,29,30,30],2118:[31,31,32,32,31,30,30,29,30,29,30,30],2119:[31,32,31,32,31,30,30,30,29,29,30,31],2120:[30,32,31,32,31,31,29,30,30,29,29,31],2121:[31,31,32,31,31,31,30,29,30,29,30,30],2122:[31,31,32,32,31,30,30,29,30,29,30,30],2123:[31,32,31,32,31,30,30,30,29,29,30,31],2124:[31,31,31,32,31,31,29,30,30,29,30,30],2125:[31,31,32,31,31,31,30,29,30,29,30,30],2126:[31,31,32,32,31,30,30,29,30,29,30,30],2127:[31,32,31,32,31,30,30,30,29,29,30,31],2128:[31,31,31,32,31,31,29,30,30,29,30,30],2129:[31,31,32,31,31,31,30,29,30,29,30,30],2130:[31,32,31,32,31,30,30,29,30,29,30,30],2131:[31,32,31,32,31,30,30,30,29,29,30,31],2132:[31,31,31,32,31,31,30,29,30,29,30,30],2133:[31,31,32,31,31,31,30,29,30,29,30,30],2134:[31,32,31,32,31,30,30,30,29,29,30,30],2135:[31,32,31,32,31,30,30,30,29,30,29,31],2136:[31,31,31,32,31,31,30,29,30,29,30,30],2137:[31,31,32,31,31,31,30,29,30,29,30,30],2138:[31,32,31,32,31,30,30,30,29,29,30,30],2139:[31,32,31,32,31,30,30,30,29,30,29,31],2140:[31,31,32,31,31,31,30,29,30,29,30,30],2141:[31,31,32,31,32,30,30,29,30,29,30,30],2142:[31,32,31,32,31,30,30,30,29,29,30,31],2143:[30,32,31,32,31,30,30,30,29,30,29,31],2144:[31,31,32,31,31,31,30,29,30,29,30,30],2145:[31,31,32,32,31,30,30,29,30,29,30,30],2146:[31,32,31,32,31,30,30,30,29,29,30,31],2147:[30,32,31,32,31,30,30,30,29,30,29,31],2148:[31,31,32,31,31,31,30,29,30,29,30,30],2149:[31,31,32,32,31,30,30,29,30,29,30,30],2150:[31,32,31,32,31,30,30,30,29,29,30,31],2151:[31,31,31,32,31,31,29,30,30,29,29,31],2152:[31,31,32,31,31,31,30,29,30,29,30,30],2153:[31,31,32,32,31,30,30,29,30,29,30,30],2154:[31,32,31,32,31,30,30,30,29,29,30,31],2155:[31,31,31,32,31,31,29,30,30,29,30,30],2156:[31,31,32,31,31,31,30,29,30,29,30,30],2157:[31,32,31,32,31,30,30,29,30,29,30,30],2158:[31,32,31,32,31,30,30,30,29,29,30,31],2159:[31,31,31,32,31,31,30,29,30,29,30,30],2160:[31,31,32,31,31,31,30,29,30,29,30,30],2161:[31,32,31,32,31,30,30,30,29,29,30,30],2162:[31,32,31,32,31,30,30,30,29,30,29,31],2163:[31,31,31,32,31,31,30,29,30,29,30,30],2164:[31,31,32,31,31,31,30,29,30,29,30,30],2165:[31,32,31,32,31,30,30,30,29,29,30,30],2166:[31,32,31,32,31,30,30,30,29,30,29,31],2167:[31,31,31,32,31,31,30,29,30,29,30,30],2168:[31,31,32,31,31,31,30,29,30,29,30,30],2169:[31,32,31,32,31,30,30,30,29,29,30,31],2170:[30,32,31,32,31,30,30,30,29,30,29,31],2171:[31,31,32,31,31,31,30,29,30,29,30,30],2172:[31,31,32,31,32,30,30,29,30,29,30,30],2173:[31,32,31,32,31,30,30,30,29,29,30,31],2174:[30,32,31,32,31,30,30,30,29,30,29,31],2175:[31,31,32,31,31,31,30,29,30,29,30,30],2176:[31,31,32,32,31,30,30,29,30,29,30,30],2177:[31,32,31,32,31,30,30,30,29,29,30,31],2178:[30,32,31,32,31,31,29,30,30,29,29,31],2179:[31,31,32,31,31,31,30,29,30,29,30,30],2180:[31,31,32,32,31,30,30,29,30,29,30,30],2181:[31,32,31,32,31,30,30,30,29,29,30,31],2182:[31,31,31,32,31,31,29,30,30,29,30,30],2183:[31,31,32,31,31,31,30,29,30,29,30,30],2184:[31,31,32,32,31,30,30,29,30,29,30,30],2185:[31,32,31,32,31,30,30,30,29,29,30,31],2186:[31,31,31,32,31,31,29,30,30,29,30,30],2187:[31,31,32,31,31,31,30,29,30,29,30,30],2188:[31,32,31,32,31,30,30,29,30,29,30,30],2189:[31,32,31,32,31,30,30,30,29,29,30,31],2190:[31,31,31,32,31,31,30,29,30,29,30,30],2191:[31,31,32,31,31,31,30,29,30,29,30,30],2192:[31,32,31,32,31,30,30,30,29,29,30,30],2193:[31,32,31,32,31,30,30,30,29,30,29,31],2194:[31,31,31,32,31,31,30,29,30,29,30,30],2195:[31,31,32,31,31,31,30,29,30,29,30,30],2196:[31,32,31,32,31,30,30,30,29,29,30,30],2197:[31,32,31,32,31,30,30,30,29,30,29,31],2198:[31,31,32,31,31,31,30,29,30,29,30,30],2199:[31,31,32,31,32,30,30,29,30,29,30,30],};
+window.bsCalLens=function(y){return window.BS_CAL_L[y]||null};
+window.bsCal2ad=function(y,m,d){if(y<2000||y>2199||m<1||m>12)return null;const L=window.BS_CAL_L[y];if(!L||d<1||d>L[m-1])return null;let n=0;for(let k=2000;k<y;k++)n+=window.BS_CAL_L[k].reduce((a,b)=>a+b,0);for(let i=0;i<m-1;i++)n+=L[i];return window.BS_CAL_BASE+(n+d-1)*window.BS_CAL_DAY};
+window.ad2bsCal=function(ts){let r=Math.round((ts-window.BS_CAL_BASE)/window.BS_CAL_DAY);if(r<0)return null;for(let y=2000;y<=2199;y++){const L=window.BS_CAL_L[y],n=L.reduce((a,b)=>a+b,0);if(r<n){for(let m=0;m<12;m++){if(r<L[m])return{y:y,m:m+1,d:r+1};r-=L[m]}}r-=n}return null};
+</script>
+<script>// Calendar data is supplied separately. Canonical dates are ISO Gregorian dates.
+(() => {
+ const pad = n => String(n).padStart(2, '0');
+ const iso = t => new Date(t).toISOString().slice(0,10);
+ const parseAD = value => {
+  const match = /^(\d{4})-(\d{2})-(\d{2})(?:$|[T ])/.exec(value || '');
+  if (!match) return null;
+  const t = Date.UTC(+match[1], +match[2]-1, +match[3]);
+  return iso(t) === `${match[1]}-${match[2]}-${match[3]}` ? t : null;
+ };
+ window.calendarADToBS = value => {
+  const t = parseAD(value);
+  return t === null ? null : window.ad2bsCal(t);
+ };
+ window.calendarBSToAD = (y,m,d) => {
+  if (![y,m,d].every(Number.isInteger)) return null;
+  const t = window.bsCal2ad(y,m,d);
+  return t === null ? null : iso(t);
+ };
+ window.calendarFormat = (value, mode, nepali=false) => {
+  const t = parseAD(value);
+  if (t === null) return value || '—';
+  const ad = iso(t), bs = window.calendarADToBS(ad);
+  if (mode !== 'bs') return `${ad} AD`;
+  if (!bs) return `${ad} AD`;
+  const digits = s => nepali ? String(s).replace(/\d/g, d=>'०१२३४५६७८९'[+d]) : s;
+  return `${digits(`${bs.y}-${pad(bs.m)}-${pad(bs.d)}`)} BS`;
+ };
+ window.calendarPicker = (id, label, value, mode, nepali=false) => {
+  const e = s => String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  if (mode !== 'bs') return `<label>${e(label)} (AD)<input type="date" data-date-id="${e(id)}" value="${e(value || '')}"></label>`;
+  const today = new Date().toISOString().slice(0,10);
+  const b = window.calendarADToBS(value || today) || {y:2081,m:1,d:1};
+  const options = (list, selected) => list.map(([v,l])=>`<option value="${v}" ${v===selected?'selected':''}>${l}</option>`).join('');
+  const years = Array.from({length:200},(_,i)=>[2000+i,2000+i]);
+  const months = (nepali?'वैशाख जेठ असार साउन भदौ असोज कात्तिक मंसिर पुस माघ फागुन चैत':'Baisakh Jestha Asar Shrawan Bhadra Ashwin Kartik Mangsir Poush Magh Falgun Chaitra').split(' ').map((x,i)=>[i+1,x]);
+  const days = Array.from({length:window.bsCalLens(b.y)[b.m-1]},(_,i)=>[i+1,i+1]);
+  return `<fieldset class="date-picker" data-bs-picker="${e(id)}"><legend>${e(label)} (BS)</legend><select aria-label="${nepali?'वर्ष':'Year'}" data-bs-part="year">${options(years,b.y)}</select><select aria-label="${nepali?'महिना':'Month'}" data-bs-part="month">${options(months,b.m)}</select><select aria-label="${nepali?'दिन':'Day'}" data-bs-part="day">${options(days,b.d)}</select><button type="button" data-date-apply="${e(id)}">${nepali?'छान्नुहोस्':'Apply'}</button><button type="button" data-date-clear="${e(id)}">${nepali?'हटाउनुहोस्':'Clear'}</button>${value?'':`<small>${nepali?'मिति छान्नुहोस्':'Choose a date'}</small>`}</fieldset>`;
+ };
+})();
+</script>
 <script>const FEED='https://raw.githubusercontent.com/Shubhamnpk/yonepse/main/data/';
 let EV=null,kind='div', noticeFrom='', noticeTo='';
 const esc=x=>String(x??'').replace(/[&<>"]/g,c=>'&#'+c.charCodeAt(0)+';');
@@ -89,36 +136,83 @@ function paper(v){
  $('#rst').onclick=()=>{if(confirm(T('Reset paper account?','रिसेट गर्ने?'))){put('paper',{cash:1e6,hold:[],log:[]});render()}};
 }
 
+// Features shared by the server UI and the standalone mobile page.
 let FIN=null;
 async function fundamentals(sym){
- FIN=FIN||await fetch(FEED+'company/financials.json').then(r=>{if(!r.ok)throw 0;return r.json()});
- const q=r=>r.fy+({First:1,Second:2,Third:3,Fourth:4}[(r.quarter||'').split(' ')[0]]||5);
- return FIN.find(x=>x.symbol==sym)?.reports.slice().sort((a,b)=>q(b).localeCompare(q(a)))[0]}
-const clean=a=>(Array.isArray(a)?a:[]).filter(h=>/^[A-Z0-9]+$/.test(h.s)&&h.q>0).map(h=>({s:h.s,q:+h.q,p:+h.p||0}));
+ if(!FIN){
+  const response=await fetch(FEED+'company/financials.json');
+  if(!response.ok)throw Error('Financial data unavailable');
+  const json=await response.json();
+  if(!Array.isArray(json))throw Error('Invalid financial data');
+  FIN=json;
+ }
+ const reports=FIN.find(x=>x.symbol===sym)?.reports;
+ if(!Array.isArray(reports))return null;
+ const quarter=r=>String(r.fy||'')+({First:1,Second:2,Third:3,Fourth:4}[(r.quarter||'').split(' ')[0]]||5);
+ return reports.slice().sort((a,b)=>quarter(b).localeCompare(quarter(a)))[0]||null;
+}
+function cleanHoldings(a){
+ return (Array.isArray(a)?a:[]).filter(h=>h&&typeof h.s==='string'&&/^[A-Z0-9]+$/.test(h.s)&&Number.isFinite(+h.q)&&+h.q>0&&Number.isFinite(+h.p)&&+h.p>=0).map(h=>({s:h.s,q:+h.q,p:+h.p}));
+}
+function csvRows(text){
+ const rows=[];let row=[],cell='',quoted=false;
+ text=String(text).replace(/^\uFEFF/,'');
+ for(let i=0;i<text.length;i++){
+  const c=text[i];
+  if(quoted){if(c==='"'&&text[i+1]==='"'){cell+='"';i++}else if(c==='"')quoted=false;else cell+=c}
+  else if(c==='"'&&cell==='')quoted=true;
+  else if(c===','){row.push(cell.trim());cell=''}
+  else if(c==='\n'||c==='\r'){if(c==='\r'&&text[i+1]==='\n')i++;row.push(cell.trim());if(row.some(Boolean))rows.push(row);row=[];cell=''}
+  else cell+=c;
+ }
+ if(quoted)throw Error(T('Unclosed quoted CSV field','CSV मा उद्धरण चिन्ह बन्द भएको छैन'));
+ row.push(cell.trim());if(row.some(Boolean))rows.push(row);
+ return rows;
+}
 function importCSV(text){
- const rows=text.replace(/^\uFEFF/,'').trim().split(/\r?\n/).map(l=>(l.match(/("(?:[^"]|"")*"|[^,]*)(,|$)/g)||[]).map(c=>c.replace(/,$/,'').replace(/^"|"$/g,'').trim()));
- const head=rows[0].map(h=>h.toLowerCase()),col=(...k)=>head.findIndex(h=>k.some(x=>h.includes(x)));
+ const rows=csvRows(text);if(!rows.length)throw Error(T('Empty CSV file','CSV फाइल खाली छ'));
+ const head=rows[0].map(h=>h.toLowerCase()),col=(...keys)=>head.findIndex(h=>keys.some(k=>h.includes(k)));
  const s=col('scrip','symbol'),q=col('current balance','wacc calculated quantity','quantity'),p=col('wacc rate');
- if(s<0||q<0)throw Error('Scrip / quantity columns not found');
- const num=v=>+String(v||'').replace(/,/g,'')||0,old=get('port'),got=clean(rows.slice(1).map(r=>{const sy=(r[s]||'').toUpperCase();
-  return{s:sy,q:num(r[q]),p:p<0?(old.find(h=>h.s==sy)?.p||0):num(r[p])}}));
- if(!got.length)throw Error('No holdings found');
- put('port',[...old.filter(h=>!got.some(g=>g.s==h.s)),...got]);return got.length}
-function backup(){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify({app:'nepse-sathi',port:get('port'),paper:acct()})],{type:'application/json'}));a.download=`nepse-sathi-backup-${new Date().toISOString().slice(0,10)}.json`;a.click()}
-function restore(text){const j=JSON.parse(text);if(j.app!='nepse-sathi')throw Error('Not a NEPSE Sathi backup');
- if(!confirm(T('Replace current portfolio and paper account?','हालको डाटा बदल्ने?')))return;
- const a=j.paper||{};put('port',clean(j.port));put('paper',{cash:+a.cash||0,hold:clean(a.hold),log:(a.log||[]).map(String)})}
-function wrap(){const r=render,o=open_;
- render=()=>{r();if(tab!='port')return;
-  $('#view').insertAdjacentHTML('beforeend',`<div class="box"><p><label><b>${T('Import Meroshare CSV','मेरोसेयर CSV ल्याउनुहोस्')}</b><br><small>${T('My Shares or My WACC report','My Shares वा My WACC रिपोर्ट')}</small><br><input type="file" id="csv" accept=".csv"></label></p><p class="bar"><button id="bk">${T('Back up','ब्याकअप')}</button><label><small>${T('Restore backup','ब्याकअप फर्काउनुहोस्')}</small><br><input type="file" id="rs" accept=".json"></label></p></div>`);
+ if(s<0||q<0)throw Error(T('Scrip / quantity columns not found','सिम्बोल / कित्ता स्तम्भ भेटिएन'));
+ const old=get('port'),num=v=>Number(String(v||'').replace(/,/g,''));
+ const got=cleanHoldings(rows.slice(1).map(r=>{const sym=(r[s]||'').trim().toUpperCase();return {s:sym,q:num(r[q]),p:p<0?(old.find(h=>h.s===sym)?.p||0):num(r[p])}}));
+ if(!got.length)throw Error(T('No valid holdings found','वैध सेयर भेटिएन'));
+ // Keep only the last row for each symbol and preserve unrelated existing holdings.
+ const unique=Array.from(new Map(got.map(h=>[h.s,h])).values());
+ put('port',[...old.filter(h=>!unique.some(g=>g.s===h.s)),...unique]);return unique.length;
+}
+function backup(){
+ const payload={app:'nepse-sathi',version:2,port:get('port'),paper:acct(),watchlist:watchSymbols(),language:ne?'ne':'en',calendar:calendarMode};
+ const a=document.createElement('a'),url=URL.createObjectURL(new Blob([JSON.stringify(payload)],{type:'application/json'}));
+ a.href=url;a.download=`nepse-sathi-backup-${new Date().toISOString().slice(0,10)}.json`;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+}
+function restore(text){
+ const j=JSON.parse(text);
+ if(!j||j.app!=='nepse-sathi'||!Array.isArray(j.port)||!j.paper||!Array.isArray(j.paper.hold)||!Array.isArray(j.paper.log)||!Number.isFinite(+j.paper.cash)||+j.paper.cash<0)throw Error(T('Invalid NEPSE Sathi backup','अमान्य नेप्से साथी ब्याकअप'));
+ const port=cleanHoldings(j.port),hold=cleanHoldings(j.paper.hold);
+ if(port.length!==j.port.length||hold.length!==j.paper.hold.length)throw Error(T('Backup contains invalid holdings','ब्याकअपमा अमान्य सेयर छन्'));
+ if(!confirm(T('Replace current portfolio and paper account with this backup?','ब्याकअपले हालको पोर्टफोलियो र अभ्यास खाता बदल्ने?')))return;
+ put('port',port);put('paper',{cash:+j.paper.cash,hold,log:j.paper.log.map(String)});
+ if(Array.isArray(j.watchlist))put('watchlist',j.watchlist.filter(x=>typeof x==='string'&&/^[A-Z]+$/.test(x)));
+ if(j.language==='en'||j.language==='ne'){ne=j.language==='ne';localStorage.setItem('language',j.language)}
+ if(j.calendar==='ad'||j.calendar==='bs'){calendarMode=j.calendar;localStorage.setItem('calendar',j.calendar)}
+}
+function installPortfolioTools(){
+ const originalRender=render,originalOpen=open_;
+ render=()=>{originalRender();if(tab!=='port')return;
+  $('#view').insertAdjacentHTML('beforeend',`<div class="box"><p><label><b>${T('Import Meroshare CSV','मेरोसेयर CSV ल्याउनुहोस्')}</b><br><small>${T('My Shares or My WACC report','My Shares वा My WACC रिपोर्ट')}</small><br><input type="file" id="csv" accept=".csv,text/csv"></label></p><p class="bar"><button id="bk">${T('Back up','ब्याकअप')}</button><label><small>${T('Restore backup','ब्याकअप फर्काउनुहोस्')}</small><br><input type="file" id="restore-file" accept=".json,application/json"></label></p></div>`);
   $('#bk').onclick=backup;
-  const read=(id,fn)=>$(id).onchange=async e=>{try{const n=fn(await e.target.files[0].text());if(n)alert(T(`Imported ${n} shares`,`${n} सेयर थपियो`));render()}catch(x){alert(x.message)}};
-  read('#csv',importCSV);read('#rs',restore)};
- open_=async sym=>{await o(sym);const d=$('dialog');
-  d.insertAdjacentHTML('beforeend','<div id="fin">…</div>');const el=d.querySelector('#fin');
-  try{const f=await fundamentals(sym),s=data.find(x=>x.symbol==sym),v=x=>x==null?'—':x;
-   el.innerHTML=f?`<h2>${T('Fundamentals','आधारभूत विवरण')}</h2><small>${esc(f.type)} ${esc(f.quarter||'')} ${esc(f.fy_nepali)}</small><p>EPS ${v(f.eps)} · P/E ${f.eps>0?(s.price/f.eps).toFixed(1):'—'}<br>${T('Book value','प्रति सेयर नेटवर्थ')} ${v(f.net_worth_per_share)} · P/BV ${f.net_worth_per_share>0?(s.price/f.net_worth_per_share).toFixed(2):'—'}</p>`:T('No fundamentals available','विवरण उपलब्ध छैन')}
-  catch{el.textContent=T('Could not load fundamentals','विवरण ल्याउन सकिएन')}}}
+  const read=(id,fn)=>$(id).onchange=async e=>{try{const file=e.target.files[0];if(!file)return;const count=fn(await file.text());if(count)alert(T(`Imported ${count} shares`,`${count} सेयर थपियो`));render()}catch(x){alert(x.message)}};
+  read('#csv',importCSV);read('#restore-file',restore);
+ };
+ open_=async sym=>{await originalOpen(sym);const d=$('dialog');
+  d.insertAdjacentHTML('beforeend',`<div class="box" id="fin">${T('Loading fundamentals…','आधारभूत विवरण ल्याउँदै…')}</div>`);const el=d.querySelector('#fin');
+  try{const f=await fundamentals(sym),s=data.find(x=>x.symbol===sym),v=x=>x===null||x===undefined||x===''?'—':esc(x),ratio=x=>Number.isFinite(+x)&&+x>0&&s?(s.price/+x).toFixed(2):'—';
+   el.innerHTML=f?`<h2>${T('Fundamentals','आधारभूत विवरण')}</h2><small>${esc(f.type||'')} ${esc(f.quarter||'')} ${esc(f.fy_nepali||'')}</small><p>EPS ${v(f.eps)} · P/E ${ratio(f.eps)}<br>${T('Book value','प्रति सेयर नेटवर्थ')} ${v(f.net_worth_per_share)} · P/BV ${ratio(f.net_worth_per_share)}</p><small>${T('Third-party data; verify before acting.','तेस्रो पक्षको डाटा; प्रयोग अघि पुष्टि गर्नुहोस्।')}</small>`:T('No fundamentals available','विवरण उपलब्ध छैन')}
+  catch{el.textContent=T('Could not load fundamentals','विवरण ल्याउन सकिएन')}
+ };
+}
+
 </script>
 <script>
 const $=s=>document.querySelector(s);let data=[],tab='picks',ne=localStorage.getItem('language')==='ne',date=null,sec='',calendarMode=localStorage.getItem('calendar')==='bs'?'bs':'ad';
@@ -234,5 +328,5 @@ $('#lang').onclick=()=>{ne=!ne;localStorage.setItem('language',ne?'ne':'en');EV=
 $('#calendar-toggle').onclick=()=>{calendarMode=calendarMode==='ad'?'bs':'ad';localStorage.setItem('calendar',calendarMode);render()};
 $('#sync').onclick=async e=>{const b=e.target;b.disabled=true;b.textContent=T('Syncing…','सिंक हुँदै…');
  try{await api('/api/sync',{method:'POST'});await load()}catch(x){alert(x.message);render()}b.disabled=false};
-wrap();load();
+installPortfolioTools();load();
 </script></body></html>

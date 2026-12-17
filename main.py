@@ -129,6 +129,9 @@ def authorize(request: Request, action: str):
             raise HTTPException(429, "Too many requests; try again later")
         requests_seen[action] = recent + [now]
 
+@app.get("/portfolio-tools.js")
+def portfolio_tools(): return FileResponse(BASE / "static" / "portfolio-tools.js")
+
 @app.get("/calendar.js")
 def calendar(): return FileResponse(BASE / "static" / "calendar.js")
 

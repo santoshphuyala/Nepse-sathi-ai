@@ -119,3 +119,4 @@ def test_calendar_assets_served():
     client = TestClient(main.app)
     assert 'calendarBSToAD' in client.get('/calendar.js').text
     assert 'BS_CAL_Y1=2199' in client.get('/bs-calendar-data.js').text
+    assert 'importCSV' in client.get('/portfolio-tools.js').text

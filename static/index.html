@@ -42,7 +42,7 @@ nav button{padding:6px 2px;font-size:.9rem}.form{display:grid;grid-template-colu
 <div class="bar"><button id="sync">Sync prices</button><button id="calendar-toggle" aria-label="Toggle AD or BS">AD / BS</button><button id="lang">नेपाली</button></div></div></header>
 <main class="wrap"><nav></nav><div id="view"></div><p><small id="note"></small></p></main>
 <dialog></dialog>
-<script src="/bs-calendar-data.js"></script><script src="/calendar.js"></script><script src="/extra.js"></script>
+<script src="/bs-calendar-data.js"></script><script src="/calendar.js"></script><script src="/extra.js"></script><script src="/portfolio-tools.js"></script>
 <script>
 const $=s=>document.querySelector(s);let data=[],tab='picks',ne=localStorage.getItem('language')==='ne',date=null,sec='',calendarMode=localStorage.getItem('calendar')==='bs'?'bs':'ad';
 const T=(e,n)=>ne?n:e, sectorName=s=>ne?({'Commercial Banks':'वाणिज्य बैंक','Development Banks':'विकास बैंक','Finance':'वित्त','Hydropower':'जलविद्युत','Life Insurance':'जीवन बीमा','Non-Life Insurance':'निर्जीवन बीमा','Microfinance':'लघुवित्त','Hotels & Tourism':'होटल तथा पर्यटन','Manufacturing':'उत्पादन','Investment & Others':'लगानी तथा अन्य','Unclassified':'अवर्गीकृत'}[s]||s):s, SIG={BUY:'किन्ने',SELL:'बेच्ने',HOLD:'राख्ने'}, sig=s=>ne?SIG[s]:s;
@@ -79,7 +79,8 @@ function render(){
   $('#q').oninput=f;f();
  }else if(tab=='watch'){watchlist(v)}else if(tab=='ev')events(v);else if(tab=='paper')paper(v);else{
   v.innerHTML=`<p class="bar"><input id="ps" placeholder="${T('Symbol','सिम्बोल')}" size="8"><input id="pq" type="number" placeholder="${T('Units','कित्ता')}" style="width:100px"><input id="pp" type="number" placeholder="${T('Buy price','खरिद मूल्य')}" style="width:120px"><button id="add">${T('Add holding','थप्नुहोस्')}</button></p><div class="box">${get('port').map((h,i)=>{
-   const s=data.find(x=>x.symbol==h.s);if(!s)return `<div class="row">${h.s}: ${T('no current data','डाटा छैन')}<button data-del="${i}">✕</button></div>`;
+   const s=data.find(x=>x.symbol==h.s);if(!s)return `<div class="row">${esc(h.s)}: ${T('no current data','डाटा छैन')}<button data-del="${i}">✕</button></div>`;
+   if(!h.p)return row(s,`${h.q} ${T('units · import WACC report for gain/loss','कित्ता · WACC रिपोर्ट थप्नुहोस्')} <button data-del="${i}">✕</button>`);
    const p=(s.price/h.p-1)*100;
    const a=p<=-8?T('SELL: 8% stop-loss hit','बेच्नुहोस्: ८% घाटा सीमा'):s.signal=='SELL'?T('SELL: trend is weak','बेच्नुहोस्: कमजोर प्रवृत्ति'):p>=20&&s.rsi>70?T('BOOK PROFIT','नाफा लिनुहोस्'):T('HOLD','राख्नुहोस्');
    return row(s,`${a} · ${h.q} ${T('units','कित्ता')} · रु ${((s.price-h.p)*h.q).toFixed(0)} (${p.toFixed(1)}%) <button data-del="${i}">✕</button>`)}).join('')||`<p><small>${T('Add a share you own to see when to sell.','कहिले बेच्ने हेर्न आफ्नो सेयर थप्नुहोस्।')}</small></p>`}</div><p><small>${T('Gain/loss excludes broker fees and tax.','नाफा/घाटामा ब्रोकर शुल्क र कर समावेश छैन।')}</small></p>`;
@@ -114,5 +115,5 @@ $('#lang').onclick=()=>{ne=!ne;localStorage.setItem('language',ne?'ne':'en');EV=
 $('#calendar-toggle').onclick=()=>{calendarMode=calendarMode==='ad'?'bs':'ad';localStorage.setItem('calendar',calendarMode);render()};
 $('#sync').onclick=async e=>{const b=e.target;b.disabled=true;b.textContent=T('Syncing…','सिंक हुँदै…');
  try{await api('/api/sync',{method:'POST'});await load()}catch(x){alert(x.message);render()}b.disabled=false};
-load().catch(e=>{$('#meta').textContent='Could not load market data: '+e.message});
+installPortfolioTools();load().catch(e=>{$('#meta').textContent='Could not load market data: '+e.message});
 </script></body></html>

@@ -55,6 +55,15 @@ class CacheTests(unittest.TestCase):
         self.assertTrue(result["stale"])
         self.assertEqual(result["sources"], good["sources"])
 
+    def test_force_refresh_bypasses_valid_cache(self):
+        cached = {"fetchedAt": "old", "sources": [], "available": 1}
+        fresh = {"fetchedAt": "new", "sources": [], "available": 1}
+        latest._cache, latest._cache_at = cached, latest.time.monotonic()
+        with patch.object(latest, "_build_latest", return_value=fresh) as build:
+            result = latest.get_latest_sources(force_refresh=True)
+        build.assert_called_once()
+        self.assertEqual(result["fetchedAt"], "new")
+
     def test_contents_response_checked_and_decoded(self):
         payload = {"type": "file", "path": "x.json", "encoding": "base64", "content": base64.b64encode(b"{}").decode(), "html_url": "https://github.com/a/b/blob/main/x.json"}
         with patch.object(latest, "_bounded_json", return_value=payload):

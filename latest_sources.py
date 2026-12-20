@@ -195,11 +195,11 @@ def _build_latest() -> dict[str, Any]:
             "available": sum(1 for source in results if not source.get("error"))}
 
 
-def get_latest_sources() -> dict[str, Any]:
+def get_latest_sources(force_refresh: bool = False) -> dict[str, Any]:
     global _cache, _cache_at
     with _cache_lock:
         now = time.monotonic()
-        if _cache is not None and now - _cache_at < CACHE_SECONDS:
+        if not force_refresh and _cache is not None and now - _cache_at < CACHE_SECONDS:
             return {**_cache, "cached": True}
         try:
             result = _build_latest()

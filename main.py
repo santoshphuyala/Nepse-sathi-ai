@@ -236,26 +236,26 @@ def market():
     return {"date": snapshot["date"], "stocks": list(snapshot["stocks"].values())}
 
 @app.get("/api/nepse/public-market")
-def nepse_public_market():
-    """Proxy a small, cached read-only snapshot from NEPSE's website API."""
+def nepse_public_market(refresh: bool = False):
+    """Proxy a small read-only snapshot; refresh bypasses the short cache."""
     try:
-        return get_public_snapshot()
+        return get_public_snapshot(force_refresh=refresh)
     except RuntimeError as exc:
         raise HTTPException(502, str(exc)) from exc
 
 @app.get("/api/market/community-latest")
-def community_latest():
+def community_latest(refresh: bool = False):
     """Aggregate normalized latest rows from the three disclosed public repositories."""
     try:
-        return get_latest_sources()
+        return get_latest_sources(force_refresh=refresh)
     except RuntimeError as exc:
         raise HTTPException(502, str(exc)) from exc
 
 @app.get("/api/sharesansar/archive")
-def sharesansar_archive(date: str):
+def sharesansar_archive(date: str, refresh: bool = False):
     """Fetch one exact-date CSV from the public GitHub archive; no scraping."""
     try:
-        return get_archive(date)
+        return get_archive(date, force_refresh=refresh)
     except ValueError as exc:
         raise HTTPException(422, str(exc)) from exc
     except FileNotFoundError as exc:

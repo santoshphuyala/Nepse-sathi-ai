@@ -246,23 +246,65 @@ def stock_ohlcv(sym: str):
     if sym not in snapshot.get("ohlcv", {}): raise HTTPException(404, "Unknown symbol")
     return {"symbol": sym, "sector": snapshot["stocks"][sym]["sector"], "bars": snapshot["ohlcv"][sym]}
 
+def ai_commentary(prompt: str) -> str:
+    key = os.getenv("ANTHROPIC_API_KEY")
+    if not key: raise HTTPException(503, "Set ANTHROPIC_API_KEY to enable AI commentary")
+    try:
+        r = httpx.post("https://api.anthropic.com/v1/messages", timeout=60,
+            headers={"x-api-key": key, "anthropic-version": "2023-06-01"},
+            json={"model": os.getenv("ANTHROPIC_MODEL", "claude-haiku-4-5"), "max_tokens": 1000, "messages": [{"role": "user", "content": prompt}]})
+        r.raise_for_status()
+        return "".join(b.get("text", "") for b in r.json()["content"])
+    except Exception:
+        log.exception("AI request failed")
+        raise HTTPException(502, "AI request failed; check server logs")
+
+@app.post("/api/ai/market")
+def ai_market(request: Request, lang: str = "en"):
+    authorize(request, "ai")
+    if lang not in ("en", "ne"):
+        raise HTTPException(422, "lang must be en or ne")
+    snapshot = SNAPSHOT
+    stocks = list(snapshot["stocks"].values())
+    if not stocks:
+        raise HTTPException(503, "Sync market prices before requesting an AI brief")
+    movers = sorted(stocks, key=lambda s: s.get("change", 0))
+    sectors = {}
+    for stock in stocks:
+        sector = sectors.setdefault(stock.get("sector", "Unclassified"), {"count": 0, "change": 0, "buy": 0, "sell": 0})
+        sector["count"] += 1
+        sector["change"] += stock.get("change", 0)
+        sector["buy"] += stock.get("signal") == "BUY"
+        sector["sell"] += stock.get("signal") == "SELL"
+    for sector in sectors.values():
+        sector["average_change_pct"] = round(sector.pop("change") / sector["count"], 2)
+    facts = {
+        "market_date": snapshot["date"], "active_symbols": len(stocks),
+        "advancers": sum(s.get("change", 0) > 0 for s in stocks),
+        "decliners": sum(s.get("change", 0) < 0 for s in stocks),
+        "unchanged": sum(s.get("change", 0) == 0 for s in stocks),
+        "buy_signals": sum(s.get("signal") == "BUY" for s in stocks),
+        "sell_signals": sum(s.get("signal") == "SELL" for s in stocks),
+        "top_gainers": [{"symbol": s["symbol"], "change_pct": s["change"]} for s in reversed(movers[-5:])],
+        "top_losers": [{"symbol": s["symbol"], "change_pct": s["change"]} for s in movers[:5]],
+        "sectors": sectors,
+    }
+    prompt = (f"Write a concise NEPSE market brief in {'Nepali' if lang == 'ne' else 'simple English'}, up to 180 words. "
+              "Summarize breadth, notable sector patterns and the strongest/weakest movers. State the market date, "
+              "avoid predictions and investment recommendations, mention that signals are heuristic and prices unadjusted, "
+              f"and use only these supplied facts; invent no news or fundamentals: {facts}")
+    return {"text": ai_commentary(prompt), "date": snapshot["date"]}
+
 @app.post("/api/ai/{sym}")
 def ai(sym: str, request: Request, lang: str = "en"):
     authorize(request, "ai")
-    s = stock(sym); key = os.getenv("ANTHROPIC_API_KEY")
-    if not key: raise HTTPException(503, "Set ANTHROPIC_API_KEY to enable AI commentary")
+    if lang not in ("en", "ne"):
+        raise HTTPException(422, "lang must be en or ne")
+    s = stock(sym)
     facts = {k: s[k] for k in ("symbol","sector","price","rsi","score","signal","stop","target")}
     facts["reasons"] = [w["en"] for w in s["why"]]
     facts["last_30_closes"] = [h["c"] for h in s["history"][-30:]]
     prompt = (f"Explain this NEPSE share to a retail investor in {'Nepali' if lang=='ne' else 'simple English'}, "
               f"under 150 words: outlook, main risk, what would change the signal. Use only these data, "
               f"invent no news or fundamentals, plain text: {facts}")
-    try:
-        r = httpx.post("https://api.anthropic.com/v1/messages", timeout=60,
-            headers={"x-api-key": key, "anthropic-version": "2023-06-01"},
-            json={"model": os.getenv("ANTHROPIC_MODEL", "claude-haiku-4-5"), "max_tokens": 1000, "messages": [{"role": "user", "content": prompt}]})
-        r.raise_for_status()
-        return {"text": "".join(b.get("text", "") for b in r.json()["content"])}
-    except Exception:
-        log.exception("AI request failed")
-        raise HTTPException(502, "AI request failed; check server logs")
+    return {"text": ai_commentary(prompt)}

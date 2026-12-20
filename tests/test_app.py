@@ -157,6 +157,46 @@ def test_snapshot_read_is_consistent(monkeypatch):
         for f in futures: f.result()
 
 
+def test_ai_market_brief_uses_public_aggregate_market_data(monkeypatch):
+    monkeypatch.setattr(main, 'SNAPSHOT', {
+        'date': '2025-03-11', 'history': {}, 'ohlcv': {},
+        'stocks': {
+            'NABIL': {'symbol': 'NABIL', 'sector': 'Commercial Banks', 'change': 3.5, 'signal': 'BUY'},
+            'EBL': {'symbol': 'EBL', 'sector': 'Commercial Banks', 'change': -1.0, 'signal': 'HOLD'},
+            'SHIVM': {'symbol': 'SHIVM', 'sector': 'Manufacturing', 'change': 0.0, 'signal': 'SELL'},
+        },
+    })
+    monkeypatch.setenv('ANTHROPIC_API_KEY', 'secret')
+    sent = {}
+    class Response:
+        def raise_for_status(self): pass
+        def json(self): return {'content': [{'text': 'Breadth was positive.'}]}
+    def post(url, **kwargs):
+        sent.update(kwargs)
+        return Response()
+    monkeypatch.setattr(main.httpx, 'post', post)
+    client = TestClient(main.app)
+    headers = {'X-API-Token': 'test-token'}
+    assert client.post('/api/ai/market', headers=headers).json() == {
+        'text': 'Breadth was positive.', 'date': '2025-03-11'}
+    prompt = sent['json']['messages'][0]['content']
+    assert 'advancers' in prompt and 'top_gainers' in prompt
+    assert 'personal' not in prompt.lower()
+    assert 'unadjusted' in prompt
+    assert client.post('/api/ai/market?lang=fr', headers=headers).status_code == 422
+    assert client.post('/api/ai/market', headers={}).status_code == 401
+
+
+def test_ai_market_brief_requires_data_and_ai_key(monkeypatch):
+    client = TestClient(main.app)
+    headers = {'X-API-Token': 'test-token'}
+    assert client.post('/api/ai/market', headers=headers).status_code == 503
+    monkeypatch.setattr(main, 'SNAPSHOT', {'date': '2025-03-11', 'stocks': {'NABIL': {
+        'symbol': 'NABIL', 'sector': 'Commercial Banks', 'change': 1, 'signal': 'BUY'}}})
+    monkeypatch.delenv('ANTHROPIC_API_KEY', raising=False)
+    assert client.post('/api/ai/market', headers=headers).status_code == 503
+
+
 def test_ai_requires_token_and_hides_upstream_errors(monkeypatch):
     monkeypatch.setattr(main, 'SNAPSHOT', main.load(archive({'NABIL': prices().to_csv(index=False)})))
     monkeypatch.setenv('ANTHROPIC_API_KEY', 'secret')

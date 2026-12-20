@@ -14,7 +14,7 @@ export NEPSE_API_TOKEN="$(python -c 'import secrets; print(secrets.token_urlsafe
 uvicorn main:app --host 127.0.0.1 --port 8000
 ```
 
-Open http://localhost:8000 and press **Sync prices**. Enter the token from the server environment when prompted; it is kept in the browser's session storage. Sync and AI require the `X-API-Token` header. Restarting with a different token requires a new prompt. For optional paid AI commentary, set `ANTHROPIC_API_KEY`; set `ANTHROPIC_MODEL` to override the default `claude-haiku-4-5` model.
+Open http://localhost:8000 and press **Sync prices**. Enter the token from the server environment when prompted; it is kept in the browser's session storage. Sync and AI require the `X-API-Token` header. Restarting with a different token requires a new prompt. The separate **AI → AI Market Brief** section summarizes market breadth, sector averages and top movers from the last synced snapshot. It does not send portfolio, watchlist or other local browser data. For optional paid AI commentary, set `ANTHROPIC_API_KEY`; set `ANTHROPIC_MODEL` to override the default `claude-haiku-4-5` model. The AI brief is generated from unadjusted technical market data and is not a forecast or investment advice.
 
 The application is intended for a trusted single-user environment. Do not expose it publicly: reads are unauthenticated, the simple rate limit and sync lock are per process, and HTTP does not protect the token in transit. If using it on a phone or multiple workers, deploy behind a properly configured authenticated HTTPS proxy with shared rate limiting and synchronization; bind `0.0.0.0` only when that protection is in place.
 

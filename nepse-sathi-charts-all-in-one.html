@@ -35,6 +35,7 @@ aside{width:230px;border-left:1px solid var(--b);max-height:calc(58vh + 230px);o
 <button id="hl">H-Line</button><button id="tl">Trend</button><button id="fb">Fib</button><button id="clr">Clear drawings</button><button id="pb">Portfolio</button><button id="ne">नेपाली</button>
 <label class="btn">Import CSV<input type="file" id="csv" accept=".csv,.txt" hidden></label>
 <button id="rp">⟲ Replay</button><span id="rpc" hidden><button id="pl">▶</button><button id="stp">⏭</button></span>
+<button id="sync-btn" title="Fetch real OHLCV prices">⟳ Sync real prices</button>
 <input id="au" placeholder="NepseAPI URL" size="20"><button id="api">Fetch</button><label class="btn">Import JSON<input type="file" id="js" accept=".json,application/json" hidden></label><input type="date" id="ld" title="Trading date for fetched data">
 </header>
 <div id="ind">
@@ -234,5 +235,34 @@ function trade(side,pq,ppx){if(sym==='NEPSE'){msg('The index cannot be traded');
 function tr(){dp();pf();let eq=acct.cash,rows='';for(const s in acct.pos){const p=acct.pos[s],c=pxOf(s);eq+=p.q*c;rows+=`<span>${s}: ${p.q} @ WACC ${fp(p.w)} → ${fp(c)} <b class="${c>=p.w?'u':'d'}">${((c/p.w-1)*100).toFixed(1)}%</b></span> `}
  $('#tr').innerHTML=`<b>Paper trade</b><span>${sym} @ ${fp(pxOf(sym))}</span><input id="q" type="number" min="1" value="${qty}" style="width:84px"><select id="ot"><option value="M">Market</option><option value="L">Limit</option><option value="S">Stop</option><option value="SL">Stop-limit</option></select>${ot==='M'||ot==='S'?'':`<input id="lp" type="number" placeholder="Limit" value="${lpx}" style="width:80px">`}${ot==='M'||ot==='L'?'':`<input id="sp" type="number" placeholder="Stop" value="${spx}" style="width:80px">`}<button id="bu">Buy</button><button id="se">Sell</button><button id="rs">Reset</button><span>Cash <b>${fp(acct.cash)}</b></span><span>Equity <b>${fp(eq)}</b></span><span>Realized after CGT <b class="${acct.real>=0?'u':'d'}">${fp(acct.real)}</b></span><div>${acct.ord.map((o,i)=>`${o.side==='B'?'BUY':'SELL'} ${o.q} ${o.s} ${{M:'',L:'limit '+o.lp,S:'stop '+o.sp,SL:'stop '+o.sp+' / limit '+o.lp}[o.type]}${o.trig?' (triggered)':''} <b data-c="${i}" style="cursor:pointer" title="Cancel">✕</b>`).join(' · ')||'No pending orders'}</div><div>${rows||'No open positions'}</div><div>${acct.hist.slice(0,5).join(' · ')}</div>`;
  $('#q').onchange=e=>qty=+e.target.value;$('#ot').value=ot;$('#ot').onchange=e=>{ot=e.target.value;tr()};if($('#lp'))$('#lp').onchange=e=>lpx=e.target.value;if($('#sp'))$('#sp').onchange=e=>spx=e.target.value;$('#bu').onclick=()=>place('B');$('#se').onclick=()=>place('S');$('#tr').onclick=e=>{const c=e.target.closest('[data-c]');if(c){acct.ord.splice(+c.dataset.c,1);ls('nepse_pt',acct);tr()}};$('#rs').onclick=()=>{acct=JSON.parse(JSON.stringify(ACC0));ls('nepse_pt',acct);tr()};xl()}
+async function syncRealPrices(s=sym){
+ const b=$('#sync-btn');if(b){b.disabled=true;b.textContent='Syncing…'}
+ try{
+  if(s==='NEPSE'){msg('Pick a company symbol to sync real OHLCV data');return}
+  try{
+   const r=await fetch('/api/ohlcv/'+encodeURIComponent(s));
+   if(r.ok){const j=await r.json();if(Array.isArray(j.bars)&&j.bars.length>=2){DB[s]=j.bars;_loadedOhlcv.add(s);wl();render();msg(s+' synced from server ('+j.bars.length+' bars)');return}}
+  }catch(e){}
+  const url='https://raw.githubusercontent.com/Aabishkar2/nepse-data/main/data/company-wise/'+encodeURIComponent(s)+'.csv';
+  const r=await fetch(url);
+  if(!r.ok)throw Error('No CSV found for '+s);
+  const txt=await r.text(),rows=txt.trim().split(/\r?\n/);
+  const h=rows[0].split(',').map(x=>x.trim().toLowerCase());
+  const di=h.findIndex(x=>x.includes('date')),oi=h.findIndex(x=>x==='open'||x.includes('open_price')),hi=h.findIndex(x=>x.includes('high')),li=h.findIndex(x=>x.includes('low')),ci=h.findIndex(x=>x.includes('close')),vi=h.findIndex(x=>x.includes('quantity')||x.includes('vol'));
+  const bars=[];
+  for(const line of rows.slice(1)){
+   const c=line.split(',').map(x=>x.trim().replace(/"/g,''));
+   const t=(c[di]||'').slice(0,10),cl=+c[ci],hiV=+c[hi],loV=+c[li],op=oi>=0&&isFinite(+c[oi])?+c[oi]:cl,v=vi>=0?+c[vi]||0:0;
+   if(/^\d{4}-\d\d-\d\d$/.test(t)&&cl>0&&hiV>0&&loV>0)bars.push({time:t,open:op,high:Math.max(hiV,op,cl),low:Math.min(loV,op,cl),close:cl,volume:v});
+  }
+  bars.sort((a,b)=>a.time<b.time?-1:1);
+  if(bars.length<2)throw Error('Not enough rows for '+s);
+  DB[s]=bars;_loadedOhlcv.add(s);
+  try{const lv=JSON.parse(localStorage.getItem('nepse_live')||'{}');lv[s]=bars.slice(-400);localStorage.setItem('nepse_live',JSON.stringify(lv))}catch(e){}
+  wl();render();msg(s+' synced real prices ('+bars.length+' bars)');
+ }catch(e){msg('Sync failed: '+e.message)}
+ finally{if(b){b.disabled=false;b.textContent='⟳ Sync real prices'}}
+}
+if($('#sync-btn'))$('#sync-btn').onclick=()=>syncRealPrices(sym);
 wl();render();initServerMarket();
 </script></body></html>

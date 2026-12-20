@@ -3,7 +3,7 @@ const fs=require('node:fs');
 const mobile=fs.readFileSync('nepse-sathi-mobile.html','utf8');
 const tools=fs.readFileSync('static/portfolio-tools.js','utf8');
 assert.ok(mobile.includes(tools.trim()), 'mobile page must contain current portfolio tools');
-for(const path of ['static/auto-backup.js','static/price-history.js','static/excel-backup.js','static/vendor/exceljs.min.js'])assert.ok(mobile.includes(fs.readFileSync(path,'utf8').trim()), `mobile page missing ${path}`);
+for(const path of ['static/auto-backup.js','static/price-history.js','static/excel-backup.js','static/extra.js','static/vendor/exceljs.min.js'])assert.ok(mobile.includes(fs.readFileSync(path,'utf8').trim()), `mobile page missing ${path}`);
 assert.ok(mobile.includes('window.NepseAndroid.shareWatchlist(text)'), 'Android watchlist sharing missing');
 assert.ok(mobile.includes('window.NepseAndroid.saveBackup(JSON.stringify(payload))'), 'Android backup bridge missing');
 assert.ok(mobile.includes('window.NepseAndroid.saveExcelBackup(name,toBase64(bytes))'), 'Android Excel bridge missing');

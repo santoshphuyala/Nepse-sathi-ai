@@ -65,21 +65,73 @@ def test_no_valid_data_does_not_replace_snapshot():
     assert main.market()['stocks'] == []
 
 
+def test_load_limits_archive_size(monkeypatch):
+    blob = archive({'NABIL': prices().to_csv(index=False)})
+    monkeypatch.setattr(main, 'MAX_ARCHIVE_BYTES', len(blob) - 1)
+    with pytest.raises(ValueError, match='size limit'):
+        main.load(blob)
+
+
+def test_sync_stops_stream_when_download_limit_is_exceeded(monkeypatch):
+    class Response:
+        headers = {}
+        def __enter__(self): return self
+        def __exit__(self, *args): pass
+        def raise_for_status(self): pass
+        def iter_bytes(self):
+            yield b'1234'
+            yield b'5678'
+    monkeypatch.setattr(main, 'MAX_ARCHIVE_BYTES', 5)
+    monkeypatch.setattr(main.httpx, 'stream', lambda *a, **kw: Response())
+    result = TestClient(main.app).post('/api/sync', headers={'X-API-Token': 'test-token'})
+    assert result.status_code == 502
+    assert main.SNAPSHOT['stocks'] == {}
+
+
+def test_stale_symbols_are_filtered_at_five_calendar_days():
+    latest = prices(start='2025-01-01', count=70)
+    five_days_old = latest.iloc[:-5].copy()
+    six_days_old = latest.iloc[:-6].copy()
+    snap = main.load(archive({
+        'LATEST': latest.to_csv(index=False),
+        'FIVEOLD': five_days_old.to_csv(index=False),
+        'SIXOLD': six_days_old.to_csv(index=False),
+    }))
+    assert 'FIVEOLD' in snap['stocks']
+    assert 'SIXOLD' not in snap['stocks']
+
+
+def test_analysis_handles_flat_prices():
+    df = prices()
+    df['close'] = 100
+    df['high'] = 101
+    df['low'] = 99
+    info, history = main.analyse(df)
+    assert info['rsi'] == 50
+    assert info['signal'] == 'HOLD'
+    assert len(history) == len(df)
+
+
 def test_sync_auth_origin_and_failure(monkeypatch, tmp_path):
     client = TestClient(main.app)
     assert client.post('/api/sync').status_code == 401
     headers = {'X-API-Token': 'test-token'}
     assert client.post('/api/sync', headers={**headers, 'Origin': 'https://evil.example'}).status_code == 403
     class Response:
-        content = archive({'NABIL': prices().to_csv(index=False)})
+        headers = {}
+        def __init__(self, content): self.content = content
+        def __enter__(self): return self
+        def __exit__(self, *args): pass
         def raise_for_status(self): pass
-    monkeypatch.setattr(main.httpx, 'get', lambda *a, **kw: Response())
+        def iter_bytes(self): yield self.content
+    content = archive({'NABIL': prices().to_csv(index=False)})
+    monkeypatch.setattr(main.httpx, 'stream', lambda *a, **kw: Response(content))
     monkeypatch.setattr(main, 'BASE', tmp_path)
     monkeypatch.setattr(main, 'CACHE', tmp_path / 'nepse.zip')
     assert client.post('/api/sync', headers=headers).json()['count'] == 1
     assert client.get('/api/stock/nabil').json()['symbol'] == 'NABIL'
     previous = main.SNAPSHOT
-    monkeypatch.setattr(main.httpx, 'get', lambda *a, **kw: (_ for _ in ()).throw(RuntimeError('secret')))
+    monkeypatch.setattr(main.httpx, 'stream', lambda *a, **kw: (_ for _ in ()).throw(RuntimeError('secret')))
     failure = client.post('/api/sync', headers=headers)
     assert failure.status_code == 502 and 'secret' not in failure.text
     assert main.SNAPSHOT is previous

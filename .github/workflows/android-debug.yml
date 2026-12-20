@@ -2,9 +2,9 @@ name: Android debug APK
 on:
   workflow_dispatch:
   push:
-    paths: ['android/**', 'nepse-sathi-mobile.html', '.github/workflows/android-debug.yml']
+    paths: ['android/**', 'nepse-sathi-mobile.html', 'static/charts.html', '.github/workflows/android-debug.yml']
   pull_request:
-    paths: ['android/**', 'nepse-sathi-mobile.html', '.github/workflows/android-debug.yml']
+    paths: ['android/**', 'nepse-sathi-mobile.html', 'static/charts.html', '.github/workflows/android-debug.yml']
 permissions:
   contents: read
 jobs:

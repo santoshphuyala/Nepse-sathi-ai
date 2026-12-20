@@ -43,7 +43,9 @@ tasks.register('verifyReleaseSigning') {
         }
     }
 }
-tasks.named('preReleaseBuild').configure { dependsOn tasks.named('verifyReleaseSigning') }
+tasks.configureEach { task ->
+    if (task.name == 'preReleaseBuild') task.dependsOn tasks.named('verifyReleaseSigning')
+}
 
 // The mobile page is the single source of truth; never package a stale copy.
 tasks.register('copyMobilePage', Copy) {

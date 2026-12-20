@@ -25,7 +25,7 @@ SECTORS = {
 }
 SECTOR_OF = {s: k for k, v in SECTORS.items() for s in v.split()}
 # Readers see one complete snapshot, never partially updated dictionaries.
-SNAPSHOT = {"date": None, "stocks": {}, "history": {}}
+SNAPSHOT = {"date": None, "stocks": {}, "history": {}, "ohlcv": {}}
 lock = threading.Lock()
 rate_lock = threading.Lock()
 requests_seen = {}
@@ -91,15 +91,21 @@ def load(blob):
                 log.warning("Skipping invalid price file %s: %s", n, exc)
     if not frames: raise ValueError("No price files found in the download")
     latest = max(pd.to_datetime(f.published_date.iloc[-1]) for f in frames.values())
-    stocks, history = {}, {}
+    stocks, history, ohlcv = {}, {}, {}
     for sym, df in frames.items():
         stale = (latest - pd.to_datetime(df.published_date.iloc[-1])).days > 10
         if stale or df.traded_amount.tail(20).mean() < 500_000: continue  # delisted or illiquid
         info, history[sym] = analyse(df)
+        prev_c = df.close.shift(1).fillna(df.close)
+        ohlcv[sym] = [
+            {"time": r.published_date.strftime("%Y-%m-%d"), "open": round(float(op), 1), "high": round(float(r.high), 1),
+             "low": round(float(r.low), 1), "close": round(float(r.close), 1), "volume": int(r.traded_quantity)}
+            for r, op in zip(df.itertuples(), prev_c)
+        ]
         stocks[sym] = {"symbol": sym, "sector": SECTOR_OF.get(sym, "Unclassified"), "as_of": str(df.published_date.iloc[-1].date()), **info}
     if not stocks:
         raise ValueError("No eligible stocks found in the download")
-    return {"date": str(latest.date()), "stocks": stocks, "history": history}
+    return {"date": str(latest.date()), "stocks": stocks, "history": history, "ohlcv": ohlcv}
 
 if CACHE.exists():
     try: SNAPSHOT = load(CACHE.read_bytes())
@@ -107,6 +113,10 @@ if CACHE.exists():
 
 @app.get("/")
 def home(): return FileResponse(BASE / "static" / "index.html", headers={"Cache-Control": "no-cache"})
+
+@app.get("/charts")
+@app.get("/charts.html")
+def charts(): return FileResponse(BASE / "static" / "charts.html", headers={"Cache-Control": "no-cache"})
 
 @app.get("/extra.js")
 def extra(): return FileResponse(BASE / "static" / "extra.js")
@@ -185,6 +195,13 @@ def stock(sym: str):
     snapshot = SNAPSHOT
     if sym not in snapshot["stocks"]: raise HTTPException(404, "Unknown symbol")
     return {**snapshot["stocks"][sym], "history": snapshot["history"][sym]}
+
+@app.get("/api/ohlcv/{sym}")
+def stock_ohlcv(sym: str):
+    sym = sym.upper()
+    snapshot = SNAPSHOT
+    if sym not in snapshot.get("ohlcv", {}): raise HTTPException(404, "Unknown symbol")
+    return {"symbol": sym, "sector": snapshot["stocks"][sym]["sector"], "bars": snapshot["ohlcv"][sym]}
 
 @app.post("/api/ai/{sym}")
 def ai(sym: str, request: Request, lang: str = "en"):

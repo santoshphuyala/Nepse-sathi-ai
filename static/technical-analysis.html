@@ -99,8 +99,23 @@ function gen(sym){let h=0;for(const c of sym)h=h*31+c.charCodeAt(0)|0;const r=rn
  for(const t of days){const op=p*(1+(r()-.5)*.02);let c=p*(1+(r()+r()+r()-1.5)*(idx?.01:.03)+.0002);c=Math.min(p*(1+lim),Math.max(p*(1-lim),c));
   o.push({time:t,open:op,high:Math.min(p*(1+lim),Math.max(op,c)*(1+r()*.012)),low:Math.max(p*(1-lim),Math.min(op,c)*(1-r()*.012)),close:c,volume:Math.round(20000*Math.exp(r()*2.2)*(1+Math.abs(c/p-1)*25))});p=c}
  const k=SYMS[sym][1]/p;return o.map(x=>({time:x.time,open:rd(x.open*k),high:rd(x.high*k),low:rd(x.low*k),close:rd(x.close*k),volume:x.volume}))}
-const DB={};
-function getBars(s){if(!DB[s])DB[s]=gen(s);return DB[s]}
+const DB={},SRC={};
+function loadLocalLive(){
+ try{
+  const raw=JSON.parse(localStorage.getItem('nepse_live')||'{}');
+  for(const [k,bars] of Object.entries(raw)){
+   if(Array.isArray(bars)&&bars.length){
+    DB[k]=bars;
+    SRC[k]='Synced NepseAPI';
+    if(!SYMS[k])SYMS[k]=[SECTOR_OF[k]||'NEPSE',bars[bars.length-1].close];
+   }
+  }
+ }catch(e){}
+}
+function getBars(s){
+ if(!DB[s]){DB[s]=gen(s);SRC[s]='Demo OHLCV'}
+ return DB[s];
+}
 function agg(d,tf){if(tf==='D')return d;const m=new Map();for(const x of d){const t=new Date(x.time+'T00:00:00Z');let k=x.time.slice(0,7);if(tf==='W'){t.setUTCDate(t.getUTCDate()-t.getUTCDay());k=t.toISOString().slice(0,10)}
  const e=m.get(k);if(!e)m.set(k,{...x});else{e.high=Math.max(e.high,x.high);e.low=Math.min(e.low,x.low);e.close=x.close;e.volume+=x.volume}}return[...m.values()]}
 const sma=(c,n)=>{let s=0;return c.map((v,i)=>{s+=v;if(i>=n)s-=c[i-n];return i>=n-1?s/n:null})};
@@ -118,10 +133,10 @@ function adxCalc(d,n=14){const tr=trArr(d);let pDM=[0],nDM=[0];for(let i=1;i<d.l
  const sm=(a,k)=>{let s=a.slice(0,k).reduce((x,y)=>x+y,0),out=new Array(a.length).fill(null);out[k-1]=s;for(let i=k;i<a.length;i++){s=s-s/k+a[i];out[i]=s}return out};
  const sTR=sm(tr,n),sP=sm(pDM,n),sN=sm(nDM,n),dx=[];for(let i=0;i<d.length;i++){if(sTR[i]){const diP=100*sP[i]/sTR[i],diN=100*sN[i]/sTR[i];dx.push(Math.abs(diP-diN)/((diP+diN)||1)*100)}else dx.push(0)}
  const adx=dx.slice(-n).reduce((a,b)=>a+b,0)/n,last=d.length-1,diP=100*(sP[last]/(sTR[last]||1)),diN=100*(sN[last]/(sTR[last]||1));return{adx:rd(adx,1),diP:rd(diP,1),diN:rd(diN,1)}}
-let sym='NABIL',tf='D',source='Demo OHLCV';
+let sym='NABIL',tf='D';
 const badge=s=>`<span class="badge ${s==='BUY'?'buy':s==='SELL'?'sell':'neu'}">${s}</span>`;
 function analyze(){
- const raw=getBars(sym),d=agg(raw,tf),n=d.length;if(n<20)return;
+ const raw=getBars(sym),source=SRC[sym]||'Demo OHLCV',d=agg(raw,tf),n=d.length;if(n<20)return;
  const C=d.map(x=>x.close),price=C[n-1],prev=C[n-2]||price,chg=(price-prev)/prev*100;
  const s20=sma(C,20)[n-1],s50=sma(C,Math.min(50,n))[n-1],s200=sma(C,Math.min(200,n))[n-1],e9=ema(C,9)[n-1],e21=ema(C,21)[n-1],e50=ema(C,Math.min(50,n))[n-1];
  const st=supertrend(d,10,3),ichi=ichimoku(d),rv=rsi(C)[n-1]??50,mc=macdCalc(C),atr=atrSeries(d,14)[n-1]??0,adx=adxCalc(d,14);
@@ -167,7 +182,7 @@ $('#sec').onchange=fillDropdown;
 $('#sym').onchange=e=>{const v=e.target.value.trim().toUpperCase();if(SYMS[v]){sym=v;loadOhlcv(v);analyze()}};
 $('#sym').oninput=e=>{const v=e.target.value.trim().toUpperCase();if(SYMS[v]&&v!==sym){sym=v;loadOhlcv(v);analyze()}};
 $('#tf').onclick=e=>{const b=e.target.closest('button');if(!b)return;tf=b.dataset.v;document.querySelectorAll('#tf button').forEach(x=>x.classList.toggle('on',x===b));analyze()};
-async function loadOhlcv(s){if(s==='NEPSE')return;try{const r=await fetch('/api/ohlcv/'+encodeURIComponent(s));if(!r.ok)return;const j=await r.json();if(Array.isArray(j.bars)&&j.bars.length>=20){DB[s]=j.bars;source='Live OHLCV';if(s===sym)analyze()}}catch(e){}}
+async function loadOhlcv(s){if(s==='NEPSE')return;try{const r=await fetch('/api/ohlcv/'+encodeURIComponent(s));if(!r.ok)return;const j=await r.json();if(Array.isArray(j.bars)&&j.bars.length>=20){DB[s]=j.bars;SRC[s]='Live OHLCV';if(s===sym)analyze()}}catch(e){}}
 async function initMarket(){try{const r=await fetch('/api/market');if(!r.ok)return;const j=await r.json();if(!Array.isArray(j.stocks)||!j.stocks.length)return;for(const st of j.stocks){if(!SYMS[st.symbol])SYMS[st.symbol]=[st.sector||'NEPSE',st.price]}fillDropdown();loadOhlcv(sym)}catch(e){}}
-fillDropdown();analyze();initMarket();
+loadLocalLive();fillDropdown();analyze();initMarket();
 </script></body></html>

@@ -22,7 +22,7 @@ aside{width:230px;border-left:1px solid var(--b);max-height:calc(58vh + 230px);o
 </style></head><body>
 <header>
 <b>📈 NEPSE Charts</b>
-<select id="sym"></select>
+<input id="sym" list="sym-list" placeholder="Search symbol" autocomplete="off" style="width:120px;background:var(--p);color:var(--t);border:1px solid var(--b);border-radius:6px;padding:5px 9px;font:inherit"><datalist id="sym-list"></datalist>
 <div class="seg" id="tf"><button data-v="D" class="on">Daily</button><button data-v="W">Weekly</button><button data-v="M">Monthly</button></div>
 <select id="ct"><option value="c">Candles</option><option value="b">Bars</option><option value="l">Line</option><option value="a">Area</option></select>
 <button id="hl">H-Line</button><button id="tl">Trend</button><button id="fb">Fib</button><button id="clr">Clear drawings</button><button id="pb">Portfolio</button><button id="ne">नेपाली</button>
@@ -100,7 +100,8 @@ function stats(){const d=rp==null?DB[sym]:DB[sym].slice(0,rp),l=d[d.length-1],p=
  $('#st').innerHTML=`<span><b>${sym}</b> ${SYMS[sym][0]}</span><span>LTP <b class="${ch>=0?'u':'d'}">NPR ${fp(l.close)} (${ch>=0?'+':''}${ch.toFixed(2)}%)</b></span><span>52W High <b>${fp(Math.max(...y.map(x=>x.high)))}</b></span><span>52W Low <b>${fp(Math.min(...y.map(x=>x.low)))}</b></span><span>Volume <b>${fv(l.volume)}</b></span>`+(sym==='NEPSE'?'':`<span>Next circuit <b>${fp(l.close*.9)} – ${fp(l.close*1.1)}</b></span>`)}
 function wl(){const q=($('#ws')?.value||'').trim().toUpperCase(),keys=Object.keys(SYMS).filter(s=>!q||s.includes(q)||SYMS[s][0].toUpperCase().includes(q));
  $('#wl').innerHTML=keys.map(s=>{const d=DB[s],l=d[d.length-1],p=d[d.length-2]||l,ch=(l.close-p.close)/p.close*100;return`<div class="w ${s===sym?'on':''}" data-s="${s}"><div><b>${s}</b><small>${SYMS[s][0]}</small></div><div>${fp(l.close)}<small class="${ch>=0?'u':'d'}">${ch>=0?'+':''}${ch.toFixed(2)}%</small></div></div>`}).join('');
- $('#sym').innerHTML=Object.keys(SYMS).sort().map(s=>`<option ${s===sym?'selected':''}>${s}</option>`).join('')}
+ const sl=$('#sym-list');if(sl)sl.innerHTML=Object.keys(SYMS).sort().map(s=>`<option value="${s}">${SYMS[s][0]}</option>`).join('');
+ const si=$('#sym');if(si&&document.activeElement!==si)si.value=sym}
 const _loadedOhlcv=new Set();
 async function loadServerOhlcv(s){if(_loadedOhlcv.has(s)||s==='NEPSE')return;try{const r=await fetch('/api/ohlcv/'+encodeURIComponent(s));if(!r.ok)return;const j=await r.json();if(Array.isArray(j.bars)&&j.bars.length>=2){DB[s]=j.bars;_loadedOhlcv.add(s);if(s===sym){wl();render()}}}catch(e){}}
 async function initServerMarket(){try{const r=await fetch('/api/market');if(!r.ok)return;const j=await r.json();if(!Array.isArray(j.stocks)||!j.stocks.length)return;
@@ -109,7 +110,8 @@ async function initServerMarket(){try{const r=await fetch('/api/market');if(!r.o
 function pick(s){sym=s;hls=[];drw=[];pend=null;rp=null;clearInterval(rt);rt=0;$('#rpc').hidden=1;$('#rp').classList.remove('on');wl();render();loadServerOhlcv(s)}
 $('#ws').oninput=wl;
 $('#wl').onclick=e=>{const w=e.target.closest('.w');if(w)pick(w.dataset.s)};
-$('#sym').onchange=e=>pick(e.target.value);
+$('#sym').onchange=e=>{const v=e.target.value.trim().toUpperCase();if(SYMS[v])pick(v)};
+$('#sym').oninput=e=>{const v=e.target.value.trim().toUpperCase();if(SYMS[v]&&v!==sym)pick(v)};
 $('#tf').onclick=e=>{const b=e.target.closest('button');if(!b)return;tf=b.dataset.v;document.querySelectorAll('#tf button').forEach(x=>x.classList.toggle('on',x===b));render()};
 $('#ct').onchange=e=>{ct=e.target.value;render()};$('#sm').onchange=render;$('#ind').onchange=render;
 const stool=k=>{tool=tool===k?0:k;pend=null;['hl','tl','fb'].forEach(i=>$('#'+i).classList.remove('on'));if(tool)$('#'+{H:'hl',T:'tl',F:'fb'}[tool]).classList.add('on')};

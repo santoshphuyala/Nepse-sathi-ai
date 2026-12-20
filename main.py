@@ -5,6 +5,8 @@ from pathlib import Path
 import httpx, pandas as pd
 from fastapi import FastAPI, HTTPException, Request
 from nepse_direct import get_public_snapshot
+from sharesansar_archive import get_archive
+from latest_sources import get_latest_sources
 from fastapi.responses import FileResponse
 
 ZIP_URL = "https://codeload.github.com/Aabishkar2/nepse-data/zip/refs/heads/main"
@@ -238,6 +240,26 @@ def nepse_public_market():
     """Proxy a small, cached read-only snapshot from NEPSE's website API."""
     try:
         return get_public_snapshot()
+    except RuntimeError as exc:
+        raise HTTPException(502, str(exc)) from exc
+
+@app.get("/api/market/community-latest")
+def community_latest():
+    """Aggregate normalized latest rows from the three disclosed public repositories."""
+    try:
+        return get_latest_sources()
+    except RuntimeError as exc:
+        raise HTTPException(502, str(exc)) from exc
+
+@app.get("/api/sharesansar/archive")
+def sharesansar_archive(date: str):
+    """Fetch one exact-date CSV from the public GitHub archive; no scraping."""
+    try:
+        return get_archive(date)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    except FileNotFoundError as exc:
+        raise HTTPException(404, str(exc)) from exc
     except RuntimeError as exc:
         raise HTTPException(502, str(exc)) from exc
 

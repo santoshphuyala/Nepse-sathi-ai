@@ -118,6 +118,10 @@ def home(): return FileResponse(BASE / "static" / "index.html", headers={"Cache-
 @app.get("/charts.html")
 def charts(): return FileResponse(BASE / "static" / "charts.html", headers={"Cache-Control": "no-cache"})
 
+@app.get("/technical-analysis")
+@app.get("/technical-analysis.html")
+def technical_analysis(): return FileResponse(BASE / "static" / "technical-analysis.html", headers={"Cache-Control": "no-cache"})
+
 @app.get("/extra.js")
 def extra(): return FileResponse(BASE / "static" / "extra.js")
 

@@ -23,8 +23,14 @@ tasks.register('copyChartsPage', Copy) {
     into(layout.buildDirectory.dir('generated/mobile-assets'))
     rename { 'charts.html' }
 }
+tasks.register('copyTechnicalAnalysisPage', Copy) {
+    from(rootProject.file('../static/technical-analysis.html'))
+    into(layout.buildDirectory.dir('generated/mobile-assets'))
+    rename { 'technical-analysis.html' }
+}
 android.sourceSets.main.assets.srcDir(layout.buildDirectory.dir('generated/mobile-assets'))
 tasks.named('preBuild').configure {
     dependsOn tasks.named('copyMobilePage')
     dependsOn tasks.named('copyChartsPage')
+    dependsOn tasks.named('copyTechnicalAnalysisPage')
 }

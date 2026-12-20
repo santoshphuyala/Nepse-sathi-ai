@@ -1,0 +1,173 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>NEPSE Sathi — Advanced Technical Analysis</title>
+<style>
+:root{--bg:#f3f6fc;--card:#fff;--p:#eef2fa;--t:#172344;--m:#657392;--b:#dde3f0;--up:#087b63;--dn:#c42c53;--nu:#7c859e;--ac:#263e8e;color-scheme:light}
+@media(prefers-color-scheme:dark){:root{--bg:#0f1526;--card:#171f36;--p:#1f2947;--t:#eef2ff;--m:#9aa6c4;--b:#2c385c;--up:#3fd391;--dn:#ff6b86;--nu:#8d99b8;--ac:#5b82f5;color-scheme:dark}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--t);font:14px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}
+header{position:sticky;top:0;z-index:10;display:flex;flex-wrap:wrap;gap:8px 10px;align-items:center;padding:10px 16px;background:var(--card);border-bottom:1px solid var(--b)}
+header h1{margin:0;font-size:1.08rem;margin-right:auto}
+select,input,button,.btn{background:var(--p);color:var(--t);border:1px solid var(--b);border-radius:8px;padding:6px 10px;font:inherit}
+button{cursor:pointer;font-weight:600}button.on{background:var(--ac);color:#fff;border-color:var(--ac)}
+.seg{display:flex}.seg button{border-radius:0;margin-left:-1px}.seg button:first-child{border-radius:8px 0 0 8px;margin:0}.seg button:last-child{border-radius:0 8px 8px 0}
+main{max-width:1280px;margin:0 auto;padding:16px}
+.summary{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;margin-bottom:16px}
+.stat{background:var(--card);border:1px solid var(--b);border-radius:14px;padding:14px 16px}
+.stat small{color:var(--m);display:block;font-size:12px}.stat b{font-size:1.35rem}
+.badge{display:inline-block;padding:2px 9px;border-radius:99px;font-size:11px;font-weight:700;letter-spacing:.03em}
+.buy{background:color-mix(in srgb,var(--up) 16%,transparent);color:var(--up);border:1px solid color-mix(in srgb,var(--up) 35%,transparent)}
+.sell{background:color-mix(in srgb,var(--dn) 16%,transparent);color:var(--dn);border:1px solid color-mix(in srgb,var(--dn) 35%,transparent)}
+.neu{background:var(--p);color:var(--nu);border:1px solid var(--b)}
+.up{color:var(--up)}.dn{color:var(--dn)}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(310px,1fr));gap:14px;margin-bottom:20px}
+.card{background:var(--card);border:1px solid var(--b);border-radius:14px;padding:14px 16px;display:flex;flex-direction:column;gap:8px}
+.card-head{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.card-head h3{margin:0;font-size:.98rem}
+.vals{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:13px}
+.vals span{color:var(--m)}.vals b{color:var(--t)}
+.exp{font-size:12.5px;color:var(--m);border-top:1px solid var(--b);padding-top:8px;margin-top:auto}
+.pivots{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;text-align:center;font-size:12px}
+.pivots div{background:var(--p);padding:6px 4px;border-radius:8px}
+.pivots small{display:block;color:var(--m)}
+h2.sec{margin:20px 0 10px;font-size:1.1rem}
+table{width:100%;border-collapse:collapse;background:var(--card);border:1px solid var(--b);border-radius:12px;overflow:hidden;font-size:13px}
+th,td{padding:10px 12px;text-align:left;border-bottom:1px solid var(--b)}th{background:var(--p);font-size:12px;color:var(--m);text-transform:uppercase;letter-spacing:.04em}
+footer{padding:16px;text-align:center;color:var(--m);font-size:12px;border-top:1px solid var(--b);margin-top:24px}
+a.link{color:var(--ac);text-decoration:none;font-weight:600;font-size:13px}
+</style></head><body>
+<header>
+  <h1>📊 Advanced Technical Analysis</h1>
+  <a class="link" href="charts.html">Charts ↗</a>
+  <select id="sec" title="Filter by sector"><option value="">All sectors</option></select>
+  <input id="sym" list="sym-list" placeholder="Search symbol" autocomplete="off" style="width:130px">
+  <datalist id="sym-list"></datalist>
+  <div class="seg" id="tf"><button data-v="D" class="on">Daily</button><button data-v="W">Weekly</button><button data-v="M">Monthly</button></div>
+</header>
+<main>
+  <div class="summary" id="summary"></div>
+  <h2 class="sec">Live Technical Indicators &amp; Signals</h2>
+  <div class="grid" id="cards"></div>
+  <h2 class="sec">Pivot Points (Classic Support &amp; Resistance)</h2>
+  <div class="stat" id="pivot-box"></div>
+  <h2 class="sec">Indicator Reference Guide</h2>
+  <div style="overflow-x:auto">
+  <table>
+    <thead><tr><th>Indicator</th><th>Type</th><th>Key Rule / Signal</th></tr></thead>
+    <tbody>
+      <tr><td><b>Supertrend (10, 3)</b></td><td>Trend</td><td>Price above line = bullish uptrend (Buy); below = bearish downtrend (Sell). Trailing stop dynamically adjusts with ATR.</td></tr>
+      <tr><td><b>Moving Averages (SMA/EMA)</b></td><td>Trend</td><td>Golden Cross (SMA 20/50 &gt; SMA 200) is bullish; Death Cross is bearish. EMA reacts faster to recent NEPSE price moves.</td></tr>
+      <tr><td><b>Ichimoku Cloud (9, 26, 52)</b></td><td>Trend / S&amp;R</td><td>Price above Kumo (Cloud) = strong uptrend; inside = consolidation; below = downtrend. Tenkan crossing above Kijun is a bullish TK cross.</td></tr>
+      <tr><td><b>RSI (14)</b></td><td>Momentum</td><td>&gt; 70 overbought (watch for pullback/sell); &lt; 30 oversold (watch for bounce/buy); 40–65 is healthy trend momentum.</td></tr>
+      <tr><td><b>MACD (12, 26, 9)</b></td><td>Momentum</td><td>MACD crossing above Signal line (positive histogram) = bullish momentum; below = bearish momentum.</td></tr>
+      <tr><td><b>Bollinger Bands (20, 2)</b></td><td>Volatility</td><td>Bands contract during low-volatility squeeze before breakouts. Touching upper/lower bands signals extended moves.</td></tr>
+      <tr><td><b>Stochastic (14, 3)</b></td><td>Momentum</td><td>&gt; 80 overbought, &lt; 20 oversold. %K crossing above %D from oversold suggests a rebound.</td></tr>
+      <tr><td><b>ATR (14)</b></td><td>Volatility</td><td>Measures average daily range in NPR. Commonly used to set stop-loss at 2× ATR below entry price.</td></tr>
+      <tr><td><b>ADX (14)</b></td><td>Trend Strength</td><td>&gt; 25 indicates a strong trend (direction given by DI+/DI-); &lt; 20 indicates a weak/sideways market.</td></tr>
+      <tr><td><b>VWAP</b></td><td>Volume / Trend</td><td>Price above VWAP shows buyers dominate the session/period; below indicates sellers are in control.</td></tr>
+      <tr><td><b>OBV</b></td><td>Volume</td><td>Rising OBV confirms upward price trends; divergence warns of potential reversals.</td></tr>
+      <tr><td><b>Williams %R (14)</b></td><td>Momentum</td><td>-20 to 0 = overbought; -80 to -100 = oversold.</td></tr>
+      <tr><td><b>CCI (20)</b></td><td>Momentum</td><td>&gt; +100 strong bullish impulse (or overbought); &lt; -100 strong bearish impulse (or oversold).</td></tr>
+      <tr><td><b>Pivot Points</b></td><td>Support / Resistance</td><td>Calculated from previous bar's High, Low, Close to map R1/R2 resistance and S1/S2 support.</td></tr>
+    </tbody>
+  </table>
+  </div>
+</main>
+<footer>Technical indicators are for educational and analytical purposes only, not investment advice. Demo bars are used when offline; connects automatically to /api/market &amp; /api/ohlcv when hosted with FastAPI. &nbsp;·&nbsp; © 2026 Created and developed by Santos Phuyal.</footer>
+<script>
+const $=s=>document.querySelector(s),rd=(x,d=1)=>{const f=10**d;return Math.round(x*f)/f};
+const fp=p=>isFinite(p)?p.toLocaleString('en-IN',{minimumFractionDigits:1,maximumFractionDigits:1}):'—';
+const SYMS={NEPSE:['NEPSE Index',2700],NABIL:['Nabil Bank',520],NICA:['NIC Asia Bank',680],GBIME:['Global IME Bank',230],SCBL:['Standard Chartered Nepal',560],ADBL:['Agriculture Development Bank',290],NLIC:['Nepal Life Insurance',690],UPPER:['Upper Tamakoshi Hydropower',310],NHPC:['National Hydro Power',55],CHCL:['Chilime Hydropower',480],NTC:['Nepal Telecom',880],SHIVM:['Shivam Cements',410],HDL:['Himalayan Distillery',2100]};
+const SECTORS={
+ "Index":"NEPSE",
+ "Commercial Banks":"ADBL CZBIL EBL GBIME HBL KBL LSL MBL NABIL NBL NICA NIMB NMB PCBL PRVU SANIMA SBI SBL SCB",
+ "Development Banks":"CORBL EDBL GBBL GRDBL JBBL KSBBL LBBL MDB MLBL MNBBL SADBL SAPDBL SHINE SINDU",
+ "Finance":"BFC CFCL GFCL GMFIL GUFL ICFC JFL MFIL MPFL NFS PFL PROFL RLFL SFCL SIFC",
+ "Hydropower":"AHPC AKJCL AKPL API BARUN BPCL CHCL DHPL GHL GLH HDHPC HPPL HURJA KKHC KPCL LEC MBJC MEN MHNL NGPL NHDL NHPC NYADI PMHPL PPCL RADHI RHPL RURU SAHAS SHEL SHPC SJCL SPDL SSHL TPC UMHL UNHPL UPCL UPPER",
+ "Life Insurance":"ALICL CLI HLI ILI LICN NLIC NLICL PMLI RNLI SJLIC SNLI SRLI",
+ "Non-Life Insurance":"HEI IGI NICL NIL NLG NMIC PRIN SALICO SGIC SICL",
+ "Microfinance":"ACLBSL ALBSL CBBL DDBL FMDBL FOWAD GBLBS GILB GMFBS ILBS JSLBB KMCDB LLBS MERO MLBBL MLBS MSLB NADEP NICLBSL NMBMF NUBL RSDC SKBBL SMFDB SWBBL SWMF VLBS",
+ "Hotels & Tourism":"CGH OHL SHL TRH",
+ "Manufacturing":"BNL GCIL HDL SARBTM SHIVM SONA UNL",
+ "Investment & Others":"CHDC CIT HIDCL NIFRA NRN NRIC NTC STC NWCL"
+};
+const SECTOR_OF={};for(const [sec,list] of Object.entries(SECTORS))for(const s of list.split(' ')){SECTOR_OF[s]=sec;if(!SYMS[s]){let h=0;for(const c of s)h=(h*31+c.charCodeAt(0))|0;SYMS[s]=[sec,120+Math.abs(h)%1200]}}
+function rng(a){return()=>{a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+function gen(sym){let h=0;for(const c of sym)h=h*31+c.charCodeAt(0)|0;const r=rng(h),days=[],o=[];let d=new Date();d.setUTCHours(0,0,0,0);
+ while(days.length<320){const w=d.getUTCDay();if(w!==5&&w!==6)days.push(d.toISOString().slice(0,10));d.setUTCDate(d.getUTCDate()-1)}
+ days.reverse();let p=100;const idx=sym==='NEPSE',lim=idx?.03:.1;
+ for(const t of days){const op=p*(1+(r()-.5)*.02);let c=p*(1+(r()+r()+r()-1.5)*(idx?.01:.03)+.0002);c=Math.min(p*(1+lim),Math.max(p*(1-lim),c));
+  o.push({time:t,open:op,high:Math.min(p*(1+lim),Math.max(op,c)*(1+r()*.012)),low:Math.max(p*(1-lim),Math.min(op,c)*(1-r()*.012)),close:c,volume:Math.round(20000*Math.exp(r()*2.2)*(1+Math.abs(c/p-1)*25))});p=c}
+ const k=SYMS[sym][1]/p;return o.map(x=>({time:x.time,open:rd(x.open*k),high:rd(x.high*k),low:rd(x.low*k),close:rd(x.close*k),volume:x.volume}))}
+const DB={};
+function getBars(s){if(!DB[s])DB[s]=gen(s);return DB[s]}
+function agg(d,tf){if(tf==='D')return d;const m=new Map();for(const x of d){const t=new Date(x.time+'T00:00:00Z');let k=x.time.slice(0,7);if(tf==='W'){t.setUTCDate(t.getUTCDate()-t.getUTCDay());k=t.toISOString().slice(0,10)}
+ const e=m.get(k);if(!e)m.set(k,{...x});else{e.high=Math.max(e.high,x.high);e.low=Math.min(e.low,x.low);e.close=x.close;e.volume+=x.volume}}return[...m.values()]}
+const sma=(c,n)=>{let s=0;return c.map((v,i)=>{s+=v;if(i>=n)s-=c[i-n];return i>=n-1?s/n:null})};
+const ema=(c,n)=>{const k=2/(n+1);let e;return c.map((v,i)=>{e=i?v*k+e*(1-k):v;return i>=n-1?e:null})};
+const rsi=(c,n=14)=>{const o=c.map(()=>null);let g=0,l=0;for(let i=1;i<c.length;i++){const ch=c[i]-c[i-1],G=Math.max(ch,0),L=Math.max(-ch,0);if(i<=n){g+=G/n;l+=L/n}else{g=(g*(n-1)+G)/n;l=(l*(n-1)+L)/n}if(i>=n)o[i]=l?100-100/(1+g/l):100}return o};
+const trArr=d=>d.map((x,i)=>{if(!i)return x.high-x.low;const pv=d[i-1].close;return Math.max(x.high-x.low,Math.abs(x.high-pv),Math.abs(x.low-pv))});
+function atrSeries(d,n=14){const tr=trArr(d),o=d.map(()=>null);let s=0;for(let i=0;i<d.length;i++){if(i<n){s+=tr[i];if(i===n-1)o[i]=s/n}else o[i]=(o[i-1]*(n-1)+tr[i])/n}return o}
+function supertrend(d,p=10,m=3){const atr=atrSeries(d,p);let dir=1,ub=0,lb=0,st=0;for(let i=p;i<d.length;i++){const hl=(d[i].high+d[i].low)/2,bu=hl+m*atr[i],bl=hl-m*atr[i];
+ ub=(i===p||bu<ub||d[i-1].close>ub)?bu:ub;lb=(i===p||bl>lb||d[i-1].close<lb)?bl:lb;
+ if(dir===1&&d[i].close<lb)dir=-1;else if(dir===-1&&d[i].close>ub)dir=1;st=dir===1?lb:ub}return{dir,st:rd(st)}}
+function ichimoku(d){const mid=(a,b)=>{const sl=d.slice(Math.max(0,a),b);return(Math.max(...sl.map(x=>x.high))+Math.min(...sl.map(x=>x.low)))/2};
+ const n=d.length,tenkan=mid(n-9,n),kijun=mid(n-26,n),spanA=(tenkan+kijun)/2,spanB=mid(n-52,n);return{tenkan:rd(tenkan),kijun:rd(kijun),spanA:rd(spanA),spanB:rd(spanB)}}
+function macdCalc(c){const f=ema(c,12),s=ema(c,26),m=c.map((_,i)=>f[i]!=null&&s[i]!=null?f[i]-s[i]:null);const k=2/10;let e=null;const sg=m.map(v=>{if(v==null)return null;e=e==null?v:v*k+e*(1-k);return e});const i=c.length-1;return{m:rd(m[i]??0,2),sg:rd(sg[i]??0,2),h:rd((m[i]??0)-(sg[i]??0),2)}}
+function adxCalc(d,n=14){const tr=trArr(d);let pDM=[0],nDM=[0];for(let i=1;i<d.length;i++){const up=d[i].high-d[i-1].high,dn=d[i-1].low-d[i].low;pDM.push(up>dn&&up>0?up:0);nDM.push(dn>up&&dn>0?dn:0)}
+ const sm=(a,k)=>{let s=a.slice(0,k).reduce((x,y)=>x+y,0),out=new Array(a.length).fill(null);out[k-1]=s;for(let i=k;i<a.length;i++){s=s-s/k+a[i];out[i]=s}return out};
+ const sTR=sm(tr,n),sP=sm(pDM,n),sN=sm(nDM,n),dx=[];for(let i=0;i<d.length;i++){if(sTR[i]){const diP=100*sP[i]/sTR[i],diN=100*sN[i]/sTR[i];dx.push(Math.abs(diP-diN)/((diP+diN)||1)*100)}else dx.push(0)}
+ const adx=dx.slice(-n).reduce((a,b)=>a+b,0)/n,last=d.length-1,diP=100*(sP[last]/(sTR[last]||1)),diN=100*(sN[last]/(sTR[last]||1));return{adx:rd(adx,1),diP:rd(diP,1),diN:rd(diN,1)}}
+let sym='NABIL',tf='D',source='Demo OHLCV';
+const badge=s=>`<span class="badge ${s==='BUY'?'buy':s==='SELL'?'sell':'neu'}">${s}</span>`;
+function analyze(){
+ const raw=getBars(sym),d=agg(raw,tf),n=d.length;if(n<20)return;
+ const C=d.map(x=>x.close),price=C[n-1],prev=C[n-2]||price,chg=(price-prev)/prev*100;
+ const s20=sma(C,20)[n-1],s50=sma(C,Math.min(50,n))[n-1],s200=sma(C,Math.min(200,n))[n-1],e9=ema(C,9)[n-1],e21=ema(C,21)[n-1],e50=ema(C,Math.min(50,n))[n-1];
+ const st=supertrend(d,10,3),ichi=ichimoku(d),rv=rsi(C)[n-1]??50,mc=macdCalc(C),atr=atrSeries(d,14)[n-1]??0,adx=adxCalc(d,14);
+ const sl20=C.slice(-20),sd=Math.sqrt(sl20.reduce((a,v)=>a+(v-s20)**2,0)/20),bbU=s20+2*sd,bbL=s20-2*sd,pctB=(price-bbL)/((bbU-bbL)||1);
+ const hi14=Math.max(...d.slice(-14).map(x=>x.high)),lo14=Math.min(...d.slice(-14).map(x=>x.low)),stK=100*(price-lo14)/((hi14-lo14)||1),willR=-100*(hi14-price)/((hi14-lo14)||1);
+ const tp=d.slice(-20).map(x=>(x.high+x.low+x.close)/3),tpM=tp.reduce((a,b)=>a+b,0)/tp.length,md=tp.reduce((a,b)=>a+Math.abs(b-tpM),0)/tp.length,cci=(tp[tp.length-1]-tpM)/(0.015*(md||1));
+ const recent=d.slice(-20),vwap=recent.reduce((a,x)=>a+((x.high+x.low+x.close)/3)*x.volume,0)/Math.max(1,recent.reduce((a,x)=>a+x.volume,0));
+ let obv=0;for(let i=1;i<n;i++){if(C[i]>C[i-1])obv+=d[i].volume;else if(C[i]<C[i-1])obv-=d[i].volume}
+ let obvPrev=0;for(let i=1;i<Math.max(2,n-5);i++){if(C[i]>C[i-1])obvPrev+=d[i].volume;else if(C[i]<C[i-1])obvPrev-=d[i].volume}
+ const cloudTop=Math.max(ichi.spanA,ichi.spanB),cloudBot=Math.min(ichi.spanA,ichi.spanB);
+ const indicators=[
+  {name:'Supertrend (10, 3)',sig:st.dir===1?'BUY':'SELL',vals:[['Trend',st.dir===1?'Bullish':'Bearish'],['Line',fp(st.st)],['Distance',((price-st.st)/price*100).toFixed(1)+'%']],exp:st.dir===1?'Price is trading above the Supertrend line, signaling an active uptrend. The line acts as a trailing stop-loss.':'Price is below the Supertrend line, indicating bearish pressure until a close back above the line.'},
+  {name:'Moving Averages (SMA & EMA)',sig:(price>s50&&s20>s50)?'BUY':(price<s50&&s20<s50)?'SELL':'NEUTRAL',vals:[['SMA 20',fp(s20)],['SMA 50',fp(s50)],['SMA 200',fp(s200)],['EMA 9',fp(e9)],['EMA 21',fp(e21)]],exp:`${s50>s200?'Golden alignment (SMA 50 > SMA 200).':'Bearish alignment (SMA 50 < SMA 200).'} Price is ${price>s50?'above':'below'} the 50-period average and ${price>e21?'above':'below'} EMA 21.`},
+  {name:'Ichimoku Cloud (9, 26, 52)',sig:(price>cloudTop&&ichi.tenkan>=ichi.kijun)?'BUY':(price<cloudBot&&ichi.tenkan<=ichi.kijun)?'SELL':'NEUTRAL',vals:[['Tenkan',fp(ichi.tenkan)],['Kijun',fp(ichi.kijun)],['Span A',fp(ichi.spanA)],['Span B',fp(ichi.spanB)]],exp:`Price is ${price>cloudTop?'above the Kumo cloud (bullish)':price<cloudBot?'below the Kumo cloud (bearish)':'inside the Kumo cloud (consolidation)'}. Tenkan-sen is ${ichi.tenkan>=ichi.kijun?'above':'below'} Kijun-sen.`},
+  {name:'RSI (14)',sig:rv<30?'BUY':rv>70?'SELL':'NEUTRAL',vals:[['RSI',rd(rv,1)],['Zone',rv>70?'Overbought':rv<30?'Oversold':'Neutral']],exp:rv>70?'Overbought (>70): buying momentum may be stretched; watch for pullbacks.':rv<30?'Oversold (<30): selling pressure may be exhausted; watch for a rebound.':'Neutral range (30–70): trend can continue smoothly.'},
+  {name:'MACD (12, 26, 9)',sig:mc.h>0?'BUY':mc.h<0?'SELL':'NEUTRAL',vals:[['MACD',mc.m],['Signal',mc.sg],['Histogram',mc.h]],exp:mc.h>0?'Positive histogram: MACD line is above the signal line, indicating bullish momentum.':'Negative histogram: MACD line is below the signal line, indicating bearish momentum.'},
+  {name:'Bollinger Bands (20, 2)',sig:pctB<0.1?'BUY':pctB>0.9?'SELL':'NEUTRAL',vals:[['Upper',fp(bbU)],['Middle',fp(s20)],['Lower',fp(bbL)],['%B',(pctB*100).toFixed(0)+'%']],exp:`Band width is ${((bbU-bbL)/s20*100).toFixed(1)}%. ${pctB>0.9?'Near upper band (extended).':pctB<0.1?'Near lower band (potential bounce).':'Trading comfortably within bands.'}`},
+  {name:'Stochastic Oscillator (14)',sig:stK<20?'BUY':stK>80?'SELL':'NEUTRAL',vals:[['%K',rd(stK,1)],['Zone',stK>80?'Overbought':stK<20?'Oversold':'Neutral']],exp:'Compares closing price to the 14-bar high-low range. Readings below 20 indicate oversold; above 80 overbought.'},
+  {name:'ADX (14) Trend Strength',sig:adx.adx>25?(adx.diP>adx.diN?'BUY':'SELL'):'NEUTRAL',vals:[['ADX',adx.adx],['DI+',adx.diP],['DI-',adx.diN]],exp:adx.adx>25?`Strong trend detected (ADX > 25), led by ${adx.diP>adx.diN?'buyers (DI+)':'sellers (DI-)'}.`:'Weak or sideways trend (ADX < 25). Trend-following signals may give whipsaws.'},
+  {name:'ATR (14) Volatility',sig:'NEUTRAL',vals:[['ATR',fp(atr)],['Stop (2×)',fp(Math.max(0.1,price-2*atr))],['Target (3×)',fp(price+3*atr)]],exp:`Average bar range is NPR ${fp(atr)} (${(atr/price*100).toFixed(1)}% of price). Use 2× ATR for stop-loss planning.`},
+  {name:'VWAP (20-bar)',sig:price>vwap?'BUY':'SELL',vals:[['VWAP',fp(vwap)],['Diff',((price-vwap)/vwap*100).toFixed(1)+'%']],exp:price>vwap?'Price is above volume-weighted average price — average recent buyer is in profit.':'Price is below VWAP — sellers currently hold control.'},
+  {name:'On-Balance Volume (OBV)',sig:obv>obvPrev?'BUY':obv<obvPrev?'SELL':'NEUTRAL',vals:[['OBV',obv.toLocaleString('en-IN')],['5-bar Trend',obv>obvPrev?'Rising':'Falling']],exp:obv>obvPrev?'Volume is flowing into the stock over the last 5 bars, supporting upward momentum.':'Volume outflow over the last 5 bars suggests distribution.'},
+  {name:'Williams %R (14)',sig:willR<-80?'BUY':willR>-20?'SELL':'NEUTRAL',vals:[['%R',rd(willR,1)],['Zone',willR>-20?'Overbought':willR<-80?'Oversold':'Neutral']],exp:'Momentum gauge from 0 to -100. Readings below -80 indicate oversold conditions; above -20 overbought.'},
+  {name:'CCI (20)',sig:cci<-100?'BUY':cci>100?'SELL':'NEUTRAL',vals:[['CCI',rd(cci,0)],['Zone',cci>100?'High':cci<-100?'Low':'Normal']],exp:'Commodity Channel Index measures deviation from typical price average. Extreme readings (< -100 or > +100) flag reversals or breakouts.'}
+ ];
+ const buys=indicators.filter(x=>x.sig==='BUY').length,sells=indicators.filter(x=>x.sig==='SELL').length,neus=indicators.length-buys-sells;
+ const overall=buys>=sells+3?'STRONG BUY':buys>sells?'BUY':sells>=buys+3?'STRONG SELL':sells>buys?'SELL':'NEUTRAL';
+ const oCls=overall.includes('BUY')?'buy':overall.includes('SELL')?'sell':'neu';
+ $('#summary').innerHTML=`
+  <div class="stat"><small>${sym} · ${SYMS[sym][0]}</small><b>NPR ${fp(price)}</b><div class="${chg>=0?'up':'dn'}" style="font-size:13px">${chg>=0?'+':''}${chg.toFixed(2)}% · ${source}</div></div>
+  <div class="stat"><small>Composite Signal (${tf})</small><div style="margin-top:4px"><span class="badge ${oCls}" style="font-size:14px;padding:4px 12px">${overall}</span></div></div>
+  <div class="stat"><small>Signal Breakdown (${indicators.length} indicators)</small><div style="display:flex;gap:12px;margin-top:4px"><b class="up">${buys} Buy</b><b class="dn">${sells} Sell</b><b style="color:var(--nu)">${neus} Neutral</b></div></div>
+  <div class="stat"><small>Risk / Reward Plan (ATR)</small><div style="margin-top:4px;font-size:13px">Stop <b class="dn">${fp(Math.max(0.1,price-2*atr))}</b> · Target <b class="up">${fp(price+3*atr)}</b></div></div>`;
+ $('#cards').innerHTML=indicators.map(x=>`<div class="card"><div class="card-head"><h3>${x.name}</h3>${badge(x.sig)}</div><div class="vals">${x.vals.map(([k,v])=>`<span>${k}: <b>${v}</b></span>`).join('')}</div><div class="exp">${x.exp}</div></div>`).join('');
+ const pv=d[n-2]||d[n-1],pp=(pv.high+pv.low+pv.close)/3,r1=2*pp-pv.low,s1=2*pp-pv.high,r2=pp+(pv.high-pv.low),s2=pp-(pv.high-pv.low);
+ $('#pivot-box').innerHTML=`<div class="pivots"><div><small>S2</small><b class="up">${fp(s2)}</b></div><div><small>S1</small><b class="up">${fp(s1)}</b></div><div><small>Pivot (PP)</small><b>${fp(pp)}</b></div><div><small>R1</small><b class="dn">${fp(r1)}</b></div><div><small>R2</small><b class="dn">${fp(r2)}</b></div></div>`;
+}
+function fillDropdown(){const sc=$('#sec').value,keys=Object.keys(SYMS).filter(s=>!sc||(SECTOR_OF[s]||SYMS[s][0])===sc).sort();
+ $('#sym-list').innerHTML=keys.map(s=>`<option value="${s}">${SYMS[s][0]}</option>`).join('');
+ if(document.activeElement!==$('#sym'))$('#sym').value=sym}
+$('#sec').innerHTML='<option value="">All sectors</option>'+Object.keys(SECTORS).map(k=>`<option value="${k}">${k}</option>`).join('');
+$('#sec').onchange=fillDropdown;
+$('#sym').onchange=e=>{const v=e.target.value.trim().toUpperCase();if(SYMS[v]){sym=v;loadOhlcv(v);analyze()}};
+$('#sym').oninput=e=>{const v=e.target.value.trim().toUpperCase();if(SYMS[v]&&v!==sym){sym=v;loadOhlcv(v);analyze()}};
+$('#tf').onclick=e=>{const b=e.target.closest('button');if(!b)return;tf=b.dataset.v;document.querySelectorAll('#tf button').forEach(x=>x.classList.toggle('on',x===b));analyze()};
+async function loadOhlcv(s){if(s==='NEPSE')return;try{const r=await fetch('/api/ohlcv/'+encodeURIComponent(s));if(!r.ok)return;const j=await r.json();if(Array.isArray(j.bars)&&j.bars.length>=20){DB[s]=j.bars;source='Live OHLCV';if(s===sym)analyze()}}catch(e){}}
+async function initMarket(){try{const r=await fetch('/api/market');if(!r.ok)return;const j=await r.json();if(!Array.isArray(j.stocks)||!j.stocks.length)return;for(const st of j.stocks){if(!SYMS[st.symbol])SYMS[st.symbol]=[st.sector||'NEPSE',st.price]}fillDropdown();loadOhlcv(sym)}catch(e){}}
+fillDropdown();analyze();initMarket();
+</script></body></html>

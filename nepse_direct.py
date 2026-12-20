@@ -101,12 +101,12 @@ def _fetch() -> dict[str, Any]:
     }
 
 
-def get_public_snapshot() -> dict[str, Any]:
+def get_public_snapshot(force_refresh: bool = False) -> dict[str, Any]:
     """Return a cached public market snapshot, requesting at most once/minute."""
     global _cached, _cached_at
     with _lock:
         now = time.monotonic()
-        if _cached is not None and now - _cached_at < CACHE_SECONDS:
+        if not force_refresh and _cached is not None and now - _cached_at < CACHE_SECONDS:
             return {**_cached, "cached": True}
         try:
             snapshot = _fetch()

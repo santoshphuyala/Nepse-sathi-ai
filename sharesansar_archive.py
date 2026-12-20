@@ -72,7 +72,7 @@ def parse_csv(text: str) -> list[dict[str, Any]]:
     return rows
 
 
-def get_archive(ad_date: str) -> dict[str, Any]:
+def get_archive(ad_date: str, force_refresh: bool = False) -> dict[str, Any]:
     try:
         parsed_date = date.fromisoformat(ad_date)
     except (TypeError, ValueError) as exc:
@@ -83,7 +83,7 @@ def get_archive(ad_date: str) -> dict[str, Any]:
     with _lock:
         now = time.monotonic()
         cached = _cache.get(cache_key)
-        if cached and now - cached[0] < CACHE_SECONDS:
+        if not force_refresh and cached and now - cached[0] < CACHE_SECONDS:
             return {**cached[1], "cached": True}
         filename = parsed_date.strftime("%m_%d_%Y") + ".csv"
         api_url = f"{API_BASE}/{filename}"

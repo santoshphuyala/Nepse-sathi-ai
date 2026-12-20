@@ -180,18 +180,18 @@ function fillDropdown(){const sc=$('#sec').value,keys=Object.keys(SYMS).filter(s
  if(document.activeElement!==$('#sym'))$('#sym').value=sym}
 $('#sec').innerHTML='<option value="">All sectors</option>'+Object.keys(SECTORS).map(k=>`<option value="${k}">${k}</option>`).join('');
 $('#sec').onchange=fillDropdown;
-$('#sym').onchange=e=>{const v=e.target.value.trim().toUpperCase();if(SYMS[v]){sym=v;loadOhlcv(v);analyze()}};
-$('#sym').oninput=e=>{const v=e.target.value.trim().toUpperCase();if(SYMS[v]&&v!==sym){sym=v;loadOhlcv(v);analyze()}};
+$('#sym').onchange=e=>{const v=e.target.value.trim().toUpperCase();if(SYMS[v]){sym=v;analyze();if(!SRC[v]||SRC[v]==='Demo OHLCV')syncRealPrices(v,true)}};
+$('#sym').oninput=e=>{const v=e.target.value.trim().toUpperCase();if(SYMS[v]&&v!==sym){sym=v;analyze();if(!SRC[v]||SRC[v]==='Demo OHLCV')syncRealPrices(v,true)}};
 $('#tf').onclick=e=>{const b=e.target.closest('button');if(!b)return;tf=b.dataset.v;document.querySelectorAll('#tf button').forEach(x=>x.classList.toggle('on',x===b));analyze()};
 async function loadOhlcv(s){if(s==='NEPSE')return;try{const r=await fetch('/api/ohlcv/'+encodeURIComponent(s));if(!r.ok)return;const j=await r.json();if(Array.isArray(j.bars)&&j.bars.length>=20){DB[s]=j.bars;SRC[s]='Live OHLCV';if(s===sym)analyze()}}catch(e){}}
 async function initMarket(){try{const r=await fetch('/api/market');if(!r.ok)return;const j=await r.json();if(!Array.isArray(j.stocks)||!j.stocks.length)return;for(const st of j.stocks){if(!SYMS[st.symbol])SYMS[st.symbol]=[st.sector||'NEPSE',st.price]}fillDropdown();loadOhlcv(sym)}catch(e){}}
-async function syncRealPrices(s=sym){
- const b=$('#sync-btn');if(b){b.disabled=true;b.textContent='Syncing…'}
+async function syncRealPrices(s=sym,silent=false){
+ const b=$('#sync-btn');if(b&&!silent){b.disabled=true;b.textContent='Syncing…'}
  try{
   if(s!=='NEPSE'){
    try{
     const r=await fetch('/api/ohlcv/'+encodeURIComponent(s));
-    if(r.ok){const j=await r.json();if(Array.isArray(j.bars)&&j.bars.length>=20){DB[s]=j.bars;SRC[s]='Live OHLCV';analyze();return}}
+    if(r.ok){const j=await r.json();if(Array.isArray(j.bars)&&j.bars.length>=20){DB[s]=j.bars;SRC[s]='Live OHLCV';if(s===sym)analyze();return}}
    }catch(e){}
    const url='https://raw.githubusercontent.com/Aabishkar2/nepse-data/main/data/company-wise/'+encodeURIComponent(s)+'.csv';
    const r=await fetch(url);
@@ -209,11 +209,11 @@ async function syncRealPrices(s=sym){
    if(bars.length<20)throw Error('Not enough rows for '+s);
    DB[s]=bars;SRC[s]='Synced NEPSE CSV';
    try{const lv=JSON.parse(localStorage.getItem('nepse_live')||'{}');lv[s]=bars.slice(-400);localStorage.setItem('nepse_live',JSON.stringify(lv))}catch(e){}
-   analyze();
+   if(s===sym)analyze();
   }
- }catch(e){alert('Sync failed: '+e.message)}
- finally{if(b){b.disabled=false;b.textContent='⟳ Sync real prices'}}
+ }catch(e){if(!silent)alert('Sync failed: '+e.message)}
+ finally{if(b&&!silent){b.disabled=false;b.textContent='⟳ Sync real prices'}}
 }
-if($('#sync-btn'))$('#sync-btn').onclick=()=>syncRealPrices(sym);
-loadLocalLive();fillDropdown();analyze();initMarket();
+if($('#sync-btn'))$('#sync-btn').onclick=()=>syncRealPrices(sym,false);
+loadLocalLive();fillDropdown();analyze();initMarket();if(!SRC[sym]||SRC[sym]==='Demo OHLCV')syncRealPrices(sym,true);
 </script></body></html>

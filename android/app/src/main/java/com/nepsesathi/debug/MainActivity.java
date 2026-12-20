@@ -64,7 +64,7 @@ public class MainActivity extends Activity {
             @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                 Uri uri = request.getUrl();
                 if ("https".equals(uri.getScheme()) && HOST.equals(uri.getHost())
-                        && ("/index.html".equals(uri.getPath()) || "/charts.html".equals(uri.getPath()))) return false;
+                        && ("/index.html".equals(uri.getPath()) || "/charts.html".equals(uri.getPath()) || "/technical-analysis.html".equals(uri.getPath()))) return false;
                 if ("https".equals(uri.getScheme())) {
                     try { startActivity(new Intent(Intent.ACTION_VIEW, uri)); } catch (Exception ignored) { }
                 }
@@ -75,7 +75,7 @@ public class MainActivity extends Activity {
                 if (!"https".equals(uri.getScheme()) || !ALLOWED.contains(uri.getHost())) return blocked();
                 if (HOST.equals(uri.getHost())) {
                     String path = uri.getPath();
-                    if (!"/index.html".equals(path) && !"/charts.html".equals(path)) return blocked();
+                    if (!"/index.html".equals(path) && !"/charts.html".equals(path) && !"/technical-analysis.html".equals(path)) return blocked();
                     String asset = path.substring(1);
                     try (InputStream input = getAssets().open(asset)) {
                         byte[] bytes = new byte[input.available()];

@@ -4,6 +4,7 @@ from urllib.parse import urlsplit
 from pathlib import Path
 import httpx, pandas as pd
 from fastapi import FastAPI, HTTPException, Request
+from nepse_direct import get_public_snapshot
 from fastapi.responses import FileResponse
 
 ZIP_URL = "https://codeload.github.com/Aabishkar2/nepse-data/zip/refs/heads/main"
@@ -231,6 +232,14 @@ def sync(request: Request):
 def market():
     snapshot = SNAPSHOT
     return {"date": snapshot["date"], "stocks": list(snapshot["stocks"].values())}
+
+@app.get("/api/nepse/public-market")
+def nepse_public_market():
+    """Proxy a small, cached read-only snapshot from NEPSE's website API."""
+    try:
+        return get_public_snapshot()
+    except RuntimeError as exc:
+        raise HTTPException(502, str(exc)) from exc
 
 @app.get("/api/stock/{sym}")
 def stock(sym: str):

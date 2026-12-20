@@ -1,6 +1,6 @@
 # NEPSE Sathi
 
-A technical-signal viewer for NEPSE prices. **Not investment advice.** Signals are heuristic, not validated predictions; prices are not adjusted for bonus or right shares. Confirm prices and notices with NEPSE before acting. The five-calendar-day stale-data warning is conservative and does not account for market holidays.
+A technical-signal viewer for NEPSE prices. **Not investment advice.** Signals are heuristic, not validated predictions; prices are not adjusted for bonus or right shares. Confirm prices and notices with NEPSE before acting. The server excludes symbols whose latest row is more than five calendar days older than the newest date in the archive; the home screen also shows a five-calendar-day warning for the overall feed. These conservative checks do not account for market holidays.
 
 ## Server setup
 
@@ -29,10 +29,14 @@ Notices are fetched directly by the browser from [yonepse](https://github.com/Sh
 ## Tests
 
 ```sh
-pip install pytest
+pip install -r requirements-dev.txt
 python -m pytest -q
+npm ci
+npm test
 ```
-Tests use generated price fixtures and mock network calls; they do not require a live data feed. Run `node tests/test_browser.js` `node tests/test_watchlist.js`, and `node tests/test_portfolio_tools.js` for calendar, notice, fee, watchlist, import and fundamentals regression tests, and `node --check static/extra.js` for a JavaScript syntax check.
+Python tests use generated price fixtures and mock network calls; they do not require a live data feed. `npm test` runs the complete browser, backup, portfolio, desktop/Android packaging and standalone-source synchronization suites. The same Python and JavaScript suites run in GitHub Actions. Use `node --check static/extra.js` for a focused JavaScript syntax check.
+
+The FastAPI server serves the maintained browser application from `static/index.html` and its chart/technical-analysis pages from `static/`. The root `index.html` is a byte-for-byte standalone copy of `nepse-sathi-mobile.html`, used by the Android and desktop wrappers; root chart and technical-analysis HTML files are mirrored standalone distributions. Keep these copies synchronized when updating the canonical `static/` pages or mobile source; `npm test` checks the expected mirrors and packaging embeds.
 
 ## Calendar, language and watchlist
 

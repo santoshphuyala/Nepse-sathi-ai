@@ -7,6 +7,10 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse
 
 ZIP_URL = "https://codeload.github.com/Aabishkar2/nepse-data/zip/refs/heads/main"
+MAX_ARCHIVE_BYTES = 100 * 1024 * 1024
+MAX_ZIP_ENTRIES = 5_000
+MAX_MEMBER_BYTES = 64 * 1024 * 1024
+MAX_TOTAL_UNCOMPRESSED_BYTES = 512 * 1024 * 1024
 BASE = Path(__file__).parent
 CACHE = BASE / "nepse.zip"
 
@@ -51,11 +55,25 @@ def analyse(df):
         nonlocal score
         score += points
         why.append({"en": en, "ne": ne, "good": bool(points > 0)})
-    up = price > s50.iloc[-1]
-    add(20 if up else -20, f"Price is {'above' if up else 'below'} the 50-day average", f"मूल्य ५० दिने औसतभन्दा {'माथि' if up else 'तल'}")
-    up = s20.iloc[-1] > s50.iloc[-1]
-    add(20 if up else -20, f"Trend is {'rising' if up else 'falling'}", f"प्रवृत्ति {'बढ्दो' if up else 'घट्दो'}")
-    add(20 if hist > 0 else -20, f"MACD momentum is {'positive' if hist>0 else 'negative'}", f"MACD गति {'सकारात्मक' if hist>0 else 'नकारात्मक'}")
+    avg50 = s50.iloc[-1]
+    if price > avg50:
+        add(20, "Price is above the 50-day average", "मूल्य ५० दिने औसतभन्दा माथि")
+    elif price < avg50:
+        add(-20, "Price is below the 50-day average", "मूल्य ५० दिने औसतभन्दा तल")
+    else:
+        add(0, "Price is at the 50-day average", "मूल्य ५० दिने औसतमा छ")
+    if s20.iloc[-1] > avg50:
+        add(20, "Trend is rising", "प्रवृत्ति बढ्दो")
+    elif s20.iloc[-1] < avg50:
+        add(-20, "Trend is falling", "प्रवृत्ति घट्दो")
+    else:
+        add(0, "Trend is flat", "प्रवृत्ति स्थिर छ")
+    if hist > 0:
+        add(20, "MACD momentum is positive", "MACD गति सकारात्मक")
+    elif hist < 0:
+        add(-20, "MACD momentum is negative", "MACD गति नकारात्मक")
+    else:
+        add(0, "MACD momentum is neutral", "MACD गति तटस्थ")
     if rsi > 70: add(-25, f"RSI {rsi:.0f}: overbought", f"RSI {rsi:.0f}: धेरै किनिएको")
     elif rsi < 30: add(15, f"RSI {rsi:.0f}: oversold", f"RSI {rsi:.0f}: धेरै बेचिएको")
     elif 40 <= rsi <= 65: add(10, f"RSI {rsi:.0f}: healthy", f"RSI {rsi:.0f}: सन्तुलित")
@@ -72,8 +90,17 @@ def analyse(df):
 def load(blob):
     frames = {}
     required = ["published_date", "close", "high", "low", "traded_quantity", "traded_amount"]
+    if len(blob) > MAX_ARCHIVE_BYTES:
+        raise ValueError("Price archive exceeds the download size limit")
     with zipfile.ZipFile(io.BytesIO(blob)) as z:
-        for n in z.namelist():
+        entries = z.infolist()
+        if len(entries) > MAX_ZIP_ENTRIES:
+            raise ValueError("Price archive contains too many entries")
+        total_size = sum(item.file_size for item in entries)
+        if total_size > MAX_TOTAL_UNCOMPRESSED_BYTES or any(item.file_size > MAX_MEMBER_BYTES for item in entries):
+            raise ValueError("Price archive exceeds the expanded size limit")
+        for item in entries:
+            n = item.filename
             m = re.search(r"data/company-wise/([A-Z]+)\.csv$", n)  # digits = debentures etc.
             if not m: continue
             try:
@@ -93,7 +120,7 @@ def load(blob):
     latest = max(pd.to_datetime(f.published_date.iloc[-1]) for f in frames.values())
     stocks, history, ohlcv = {}, {}, {}
     for sym, df in frames.items():
-        stale = (latest - pd.to_datetime(df.published_date.iloc[-1])).days > 10
+        stale = (latest - pd.to_datetime(df.published_date.iloc[-1])).days > 5
         if stale or df.traded_amount.tail(20).mean() < 500_000: continue  # delisted or illiquid
         info, history[sym] = analyse(df)
         prev_c = df.close.shift(1).fillna(df.close)
@@ -170,12 +197,24 @@ def sync(request: Request):
     authorize(request, "sync")
     if not lock.acquire(blocking=False): raise HTTPException(409, "Sync already running")
     try:
-        r = httpx.get(ZIP_URL, timeout=120, follow_redirects=True); r.raise_for_status()
-        snapshot = load(r.content)
+        with httpx.stream("GET", ZIP_URL, timeout=120, follow_redirects=True) as response:
+            response.raise_for_status()
+            length = response.headers.get("content-length")
+            if length and int(length) > MAX_ARCHIVE_BYTES:
+                raise ValueError("Price archive exceeds the download size limit")
+            chunks = []
+            size = 0
+            for chunk in response.iter_bytes():
+                size += len(chunk)
+                if size > MAX_ARCHIVE_BYTES:
+                    raise ValueError("Price archive exceeds the download size limit")
+                chunks.append(chunk)
+        blob = b"".join(chunks)
+        snapshot = load(blob)
         with tempfile.NamedTemporaryFile(dir=BASE, delete=False) as tmp:
             tmp_path = Path(tmp.name)
             try:
-                tmp.write(r.content)
+                tmp.write(blob)
                 tmp.flush()
                 os.fsync(tmp.fileno())
                 os.replace(tmp_path, CACHE)

@@ -24,6 +24,8 @@ Sync downloads the [nepse-data archive](https://github.com/Aabishkar2/nepse-data
 
 Notices are fetched directly by the browser from [yonepse](https://github.com/Shubhamnpk/yonepse); some categories may be incomplete if their feed fails. Holdings and paper trades live in browser local storage, not on the server, and clearing site data removes them. What-if fees and taxes are estimates, not a substitute for current broker rules.
 
+The separate **Broker info** page includes public profile/contact details and official service links for Sewa Securities (#54) and Naasa Securities (#58). It also shows the brokerage commission schedule published on [Sewa Securities’ website](https://sewasecurities.com.np/) and links to Naasa’s official [charges calculator](https://www.naasasecurities.com.np/stock-calculation). The **More → Paper trading** and **More → What-if** tools can apply either broker’s published brokerage bands (or a custom rate) per transaction. The calculator adds the 0.015% SEBON fee and retains the app’s Rs 25 flat DP estimate per transaction; this does not cover every possible fee/tax, and Naasa’s published minimum commission is Rs 10. Verify current rates with the brokers. The app does not log in to broker portals, access account data or store broker credentials.
+
 `nepse-sathi-mobile.html` is a separate standalone browser implementation, not the page served by FastAPI. It fetches individual CSV files directly from GitHub and may be affected by browser CORS and GitHub rate limits. It uses unadjusted prices and does not provide AI commentary. Its separate calculations can differ slightly from the server. Do not rely on either version for actual trading decisions.
 
 ## Tests

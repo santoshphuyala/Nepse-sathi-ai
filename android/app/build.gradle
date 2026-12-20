@@ -8,8 +8,43 @@ android {
         minSdk 26
         targetSdk 34
         versionCode 1
-        versionName '1.0-debug'
+        versionName '1.0.0'
     }
+
+    def signingEnv = ['ANDROID_KEYSTORE_PATH', 'ANDROID_KEYSTORE_PASSWORD', 'ANDROID_KEY_ALIAS', 'ANDROID_KEY_PASSWORD'].collectEntries { [(it): System.getenv(it)] }
+    def releaseSigningConfigured = signingEnv.values().every { it }
+    if (releaseSigningConfigured) {
+        signingConfigs {
+            release {
+                storeFile file(signingEnv['ANDROID_KEYSTORE_PATH'])
+                storePassword signingEnv['ANDROID_KEYSTORE_PASSWORD']
+                keyAlias signingEnv['ANDROID_KEY_ALIAS']
+                keyPassword signingEnv['ANDROID_KEY_PASSWORD']
+                storeType 'PKCS12'
+            }
+        }
+    }
+
+    buildTypes {
+        debug { versionNameSuffix '-debug' }
+        release {
+            if (releaseSigningConfigured) signingConfig signingConfigs.release
+            minifyEnabled false
+        }
+    }
+}
+
+tasks.register('verifyReleaseSigning') {
+    doLast {
+        def required = ['ANDROID_KEYSTORE_PATH', 'ANDROID_KEYSTORE_PASSWORD', 'ANDROID_KEY_ALIAS', 'ANDROID_KEY_PASSWORD']
+        def missing = required.findAll { !System.getenv(it) }
+        if (!missing.isEmpty() || !file(System.getenv('ANDROID_KEYSTORE_PATH') ?: '.').isFile()) {
+            throw new GradleException('Release APK needs a keystore and all ANDROID_KEYSTORE_* signing environment variables.')
+        }
+    }
+}
+tasks.configureEach { task ->
+    if (task.name == 'preReleaseBuild') task.dependsOn tasks.named('verifyReleaseSigning')
 }
 
 // The mobile page is the single source of truth; never package a stale copy.

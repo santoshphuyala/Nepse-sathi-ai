@@ -1,6 +1,12 @@
 name: Android debug APK
 on:
   workflow_dispatch:
+    inputs:
+      one_time_release:
+        description: Build an installable release APK with a temporary signing key (not updateable)
+        required: true
+        type: boolean
+        default: false
   push:
     paths: ['android/**', 'nepse-sathi-mobile.html', 'static/charts.html', '.github/workflows/android-debug.yml']
   pull_request:
@@ -26,5 +32,41 @@ jobs:
         with:
           name: nepse-sathi-debug-apk
           path: android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14
+  one-time-release:
+    if: github.event_name == 'workflow_dispatch' && inputs.one_time_release
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Install Android SDK
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-35' 'build-tools;35.0.0'
+      - name: Create temporary signing key
+        working-directory: android
+        run: |
+          STORE_PATH="$RUNNER_TEMP/nepse-sathi-one-time.p12"
+          PASSWORD="$(openssl rand -hex 32)"
+          keytool -genkeypair -noprompt -keystore "$STORE_PATH" -storetype PKCS12 \
+            -storepass "$PASSWORD" -keypass "$PASSWORD" -alias nepse-sathi-one-time \
+            -keyalg RSA -keysize 3072 -validity 3650 \
+            -dname "CN=NEPSE Sathi One-time Release, OU=Temporary, O=NEPSE Sathi, L=Kathmandu, ST=Bagmati, C=NP"
+          {
+            echo "ANDROID_KEYSTORE_PATH=$STORE_PATH"
+            echo "ANDROID_KEYSTORE_PASSWORD=$PASSWORD"
+            echo "ANDROID_KEY_ALIAS=nepse-sathi-one-time"
+            echo "ANDROID_KEY_PASSWORD=$PASSWORD"
+          } >> "$GITHUB_ENV"
+      - name: Build one-time signed release APK
+        working-directory: android
+        run: ./gradlew --no-daemon assembleRelease
+      - uses: actions/upload-artifact@v4
+        with:
+          name: nepse-sathi-one-time-release-apk
+          path: android/app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
           retention-days: 14

@@ -11,21 +11,24 @@ android {
         versionName '1.0.0'
     }
 
-    signingConfigs {
-        release {
-            def storePath = System.getenv('ANDROID_KEYSTORE_PATH')
-            storeFile storePath ? file(storePath) : null
-            storePassword System.getenv('ANDROID_KEYSTORE_PASSWORD')
-            keyAlias System.getenv('ANDROID_KEY_ALIAS')
-            keyPassword System.getenv('ANDROID_KEY_PASSWORD')
-            storeType 'PKCS12'
+    def signingEnv = ['ANDROID_KEYSTORE_PATH', 'ANDROID_KEYSTORE_PASSWORD', 'ANDROID_KEY_ALIAS', 'ANDROID_KEY_PASSWORD'].collectEntries { [(it): System.getenv(it)] }
+    def releaseSigningConfigured = signingEnv.values().every { it }
+    if (releaseSigningConfigured) {
+        signingConfigs {
+            release {
+                storeFile file(signingEnv['ANDROID_KEYSTORE_PATH'])
+                storePassword signingEnv['ANDROID_KEYSTORE_PASSWORD']
+                keyAlias signingEnv['ANDROID_KEY_ALIAS']
+                keyPassword signingEnv['ANDROID_KEY_PASSWORD']
+                storeType 'PKCS12'
+            }
         }
     }
 
     buildTypes {
         debug { versionNameSuffix '-debug' }
         release {
-            signingConfig signingConfigs.release
+            if (releaseSigningConfigured) signingConfig signingConfigs.release
             minifyEnabled false
         }
     }

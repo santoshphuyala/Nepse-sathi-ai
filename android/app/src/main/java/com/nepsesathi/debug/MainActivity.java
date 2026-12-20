@@ -41,7 +41,7 @@ public class MainActivity extends Activity {
     private static final String URL = "https://" + HOST + "/index.html";
     private static final int OPEN = 100, SAVE = 101, FOLDER = 102, SAVE_EXCEL = 103;
     private static final Set<String> ALLOWED = new HashSet<>(Arrays.asList(
-            HOST, "api.github.com", "raw.githubusercontent.com", "fonts.googleapis.com", "fonts.gstatic.com"));
+            HOST, "api.github.com", "raw.githubusercontent.com", "fonts.googleapis.com", "fonts.gstatic.com", "cdn.jsdelivr.net"));
     private WebView web;
     private ValueCallback<Uri[]> upload;
     private String pendingBackup;
@@ -63,7 +63,8 @@ public class MainActivity extends Activity {
         web.setWebViewClient(new WebViewClient() {
             @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                 Uri uri = request.getUrl();
-                if ("https".equals(uri.getScheme()) && HOST.equals(uri.getHost()) && "/index.html".equals(uri.getPath())) return false;
+                if ("https".equals(uri.getScheme()) && HOST.equals(uri.getHost())
+                        && ("/index.html".equals(uri.getPath()) || "/charts.html".equals(uri.getPath()))) return false;
                 if ("https".equals(uri.getScheme())) {
                     try { startActivity(new Intent(Intent.ACTION_VIEW, uri)); } catch (Exception ignored) { }
                 }
@@ -73,13 +74,17 @@ public class MainActivity extends Activity {
                 Uri uri = request.getUrl();
                 if (!"https".equals(uri.getScheme()) || !ALLOWED.contains(uri.getHost())) return blocked();
                 if (HOST.equals(uri.getHost())) {
-                    if (!"/index.html".equals(uri.getPath())) return blocked();
-                    try (InputStream input = getAssets().open("index.html")) {
+                    String path = uri.getPath();
+                    if (!"/index.html".equals(path) && !"/charts.html".equals(path)) return blocked();
+                    String asset = path.substring(1);
+                    try (InputStream input = getAssets().open(asset)) {
                         byte[] bytes = new byte[input.available()];
                         int offset = 0, n;
                         while (offset < bytes.length && (n = input.read(bytes, offset, bytes.length - offset)) > 0) offset += n;
                         String html = new String(bytes, 0, offset, StandardCharsets.UTF_8);
-                        String csp = "<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; connect-src https://api.github.com https://raw.githubusercontent.com; img-src data:; frame-src 'none'; base-uri 'none'; form-action 'none'\">";
+                        String csp = "/charts.html".equals(path)
+                                ? "<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; script-src 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'unsafe-inline'; connect-src 'self' https://api.github.com https://raw.githubusercontent.com; img-src data:; frame-src 'none'; base-uri 'none'; form-action 'none'\">"
+                                : "<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; connect-src https://api.github.com https://raw.githubusercontent.com; img-src data:; frame-src 'self'; base-uri 'none'; form-action 'none'\">";
                         html = html.replace("<head>", "<head>" + csp);
                         return new WebResourceResponse("text/html", "UTF-8", new ByteArrayInputStream(html.getBytes(StandardCharsets.UTF_8)));
                     } catch (Exception e) { return blocked(); }

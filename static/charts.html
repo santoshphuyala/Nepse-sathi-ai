@@ -22,6 +22,7 @@ aside{width:230px;border-left:1px solid var(--b);max-height:calc(58vh + 230px);o
 </style></head><body>
 <header>
 <b>📈 NEPSE Charts</b>
+<select id="sec" title="Filter by sector"><option value="">All sectors</option></select>
 <input id="sym" list="sym-list" placeholder="Search symbol" autocomplete="off" style="width:120px;background:var(--p);color:var(--t);border:1px solid var(--b);border-radius:6px;padding:5px 9px;font:inherit"><datalist id="sym-list"></datalist>
 <div class="seg" id="tf"><button data-v="D" class="on">Daily</button><button data-v="W">Weekly</button><button data-v="M">Monthly</button></div>
 <select id="ct"><option value="c">Candles</option><option value="b">Bars</option><option value="l">Line</option><option value="a">Area</option></select>
@@ -41,6 +42,22 @@ aside{width:230px;border-left:1px solid var(--b);max-height:calc(58vh + 230px);o
 <script>
 const $=s=>document.querySelector(s),rd=x=>Math.round(x*10)/10;
 const SYMS={NEPSE:['NEPSE Index',2700],NABIL:['Nabil Bank',520],NICA:['NIC Asia Bank',680],GBIME:['Global IME Bank',230],SCBL:['Standard Chartered Nepal',560],ADBL:['Agriculture Development Bank',290],NLIC:['Nepal Life Insurance',690],UPPER:['Upper Tamakoshi Hydropower',310],NHPC:['National Hydro Power',55],CHCL:['Chilime Hydropower',480],NTC:['Nepal Telecom',880],SHIVM:['Shivam Cements',410],HDL:['Himalayan Distillery',2100]};
+const SECTORS={
+ "Index":"NEPSE",
+ "Commercial Banks":"ADBL CZBIL EBL GBIME HBL KBL LSL MBL NABIL NBL NICA NIMB NMB PCBL PRVU SANIMA SBI SBL SCB",
+ "Development Banks":"CORBL EDBL GBBL GRDBL JBBL KSBBL LBBL MDB MLBL MNBBL SADBL SAPDBL SHINE SINDU",
+ "Finance":"BFC CFCL GFCL GMFIL GUFL ICFC JFL MFIL MPFL NFS PFL PROFL RLFL SFCL SIFC",
+ "Hydropower":"AHPC AKJCL AKPL API BARUN BPCL CHCL DHPL GHL GLH HDHPC HPPL HURJA KKHC KPCL LEC MBJC MEN MHNL NGPL NHDL NHPC NYADI PMHPL PPCL RADHI RHPL RURU SAHAS SHEL SHPC SJCL SPDL SSHL TPC UMHL UNHPL UPCL UPPER",
+ "Life Insurance":"ALICL CLI HLI ILI LICN NLIC NLICL PMLI RNLI SJLIC SNLI SRLI",
+ "Non-Life Insurance":"HEI IGI NICL NIL NLG NMIC PRIN SALICO SGIC SICL",
+ "Microfinance":"ACLBSL ALBSL CBBL DDBL FMDBL FOWAD GBLBS GILB GMFBS ILBS JSLBB KMCDB LLBS MERO MLBBL MLBS MSLB NADEP NICLBSL NMBMF NUBL RSDC SKBBL SMFDB SWBBL SWMF VLBS",
+ "Hotels & Tourism":"CGH OHL SHL TRH",
+ "Manufacturing":"BNL GCIL HDL SARBTM SHIVM SONA UNL",
+ "Investment & Others":"CHDC CIT HIDCL NIFRA NRN NRIC NTC STC NWCL"
+};
+const SECTOR_OF={};for(const [sec,list] of Object.entries(SECTORS))for(const s of list.split(' ')){SECTOR_OF[s]=sec;if(!SYMS[s]){let h=0;for(const c of s)h=(h*31+c.charCodeAt(0))|0;SYMS[s]=[sec,120+Math.abs(h)%1200]}}
+const BASE_PRICE=s=>SYMS[s]?SYMS[s][1]:300;
+const secEl=$('#sec');if(secEl)secEl.innerHTML='<option value="">All sectors</option>'+Object.keys(SECTORS).map(k=>`<option value="${k}">${k}</option>`).join('');
 const MN=['Baisakh','Jestha','Ashadh','Shrawan','Bhadra','Ashwin','Kartik','Mangsir','Poush','Magh','Falgun','Chaitra'];
 const BS={2080:[31,32,31,32,31,30,30,30,29,29,30,31],2081:[31,31,32,32,31,30,30,30,29,30,30,30],2082:[31,31,32,31,31,31,30,29,30,29,30,30],2083:[31,31,32,31,31,31,30,29,30,29,30,30]};
 const BS0={2080:'2023-04-14',2081:'2024-04-13',2082:'2025-04-14',2083:'2026-04-14'};
@@ -98,10 +115,11 @@ function leg(x,pv){if(!x)return;const ch=pv?(x.close-pv.close)/pv.close*100:0,c=
 chart.subscribeCrosshairMove(p=>{if(!p.time||!cur.length)return;const i=cur.findIndex(x=>x.time===p.time);if(i>=0)leg(cur[i],cur[i-1])});
 function stats(){const d=rp==null?DB[sym]:DB[sym].slice(0,rp),l=d[d.length-1],p=d[d.length-2]||l,y=d.slice(-250),ch=(l.close-p.close)/p.close*100;
  $('#st').innerHTML=`<span><b>${sym}</b> ${SYMS[sym][0]}</span><span>LTP <b class="${ch>=0?'u':'d'}">NPR ${fp(l.close)} (${ch>=0?'+':''}${ch.toFixed(2)}%)</b></span><span>52W High <b>${fp(Math.max(...y.map(x=>x.high)))}</b></span><span>52W Low <b>${fp(Math.min(...y.map(x=>x.low)))}</b></span><span>Volume <b>${fv(l.volume)}</b></span>`+(sym==='NEPSE'?'':`<span>Next circuit <b>${fp(l.close*.9)} – ${fp(l.close*1.1)}</b></span>`)}
-function wl(){const q=($('#ws')?.value||'').trim().toUpperCase(),keys=Object.keys(SYMS).filter(s=>!q||s.includes(q)||SYMS[s][0].toUpperCase().includes(q));
+function wl(){const q=($('#ws')?.value||'').trim().toUpperCase(),sc=($('#sec')?.value||''),keys=Object.keys(SYMS).filter(s=>{if(sc&&(SECTOR_OF[s]||SYMS[s][0])!==sc)return false;return !q||s.includes(q)||SYMS[s][0].toUpperCase().includes(q)}).sort();
  $('#wl').innerHTML=keys.map(s=>{const d=DB[s],l=d[d.length-1],p=d[d.length-2]||l,ch=(l.close-p.close)/p.close*100;return`<div class="w ${s===sym?'on':''}" data-s="${s}"><div><b>${s}</b><small>${SYMS[s][0]}</small></div><div>${fp(l.close)}<small class="${ch>=0?'u':'d'}">${ch>=0?'+':''}${ch.toFixed(2)}%</small></div></div>`}).join('');
- const sl=$('#sym-list');if(sl)sl.innerHTML=Object.keys(SYMS).sort().map(s=>`<option value="${s}">${SYMS[s][0]}</option>`).join('');
+ const sl=$('#sym-list');if(sl)sl.innerHTML=keys.map(s=>`<option value="${s}">${SYMS[s][0]}</option>`).join('');
  const si=$('#sym');if(si&&document.activeElement!==si)si.value=sym}
+if(secEl)secEl.onchange=wl;
 const _loadedOhlcv=new Set();
 async function loadServerOhlcv(s){if(_loadedOhlcv.has(s)||s==='NEPSE')return;try{const r=await fetch('/api/ohlcv/'+encodeURIComponent(s));if(!r.ok)return;const j=await r.json();if(Array.isArray(j.bars)&&j.bars.length>=2){DB[s]=j.bars;_loadedOhlcv.add(s);if(s===sym){wl();render()}}}catch(e){}}
 async function initServerMarket(){try{const r=await fetch('/api/market');if(!r.ok)return;const j=await r.json();if(!Array.isArray(j.stocks)||!j.stocks.length)return;

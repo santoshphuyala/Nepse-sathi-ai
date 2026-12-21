@@ -131,7 +131,7 @@ function ichimoku(d){const mid=(a,b)=>{const sl=d.slice(Math.max(0,a),b);return(
  const n=d.length,tenkan=mid(n-9,n),kijun=mid(n-26,n),spanA=(tenkan+kijun)/2,spanB=mid(n-52,n);return{tenkan:rd(tenkan),kijun:rd(kijun),spanA:rd(spanA),spanB:rd(spanB)}}
 function macdCalc(c){const f=ema(c,12),s=ema(c,26),m=c.map((_,i)=>f[i]!=null&&s[i]!=null?f[i]-s[i]:null);const k=2/10;let e=null;const sg=m.map(v=>{if(v==null)return null;e=e==null?v:v*k+e*(1-k);return e});const i=c.length-1;return{m:rd(m[i]??0,2),sg:rd(sg[i]??0,2),h:rd((m[i]??0)-(sg[i]??0),2)}}
 function adxCalc(d,n=14){const tr=trArr(d);let pDM=[0],nDM=[0];for(let i=1;i<d.length;i++){const up=d[i].high-d[i-1].high,dn=d[i-1].low-d[i].low;pDM.push(up>dn&&up>0?up:0);nDM.push(dn>up&&dn>0?dn:0)}
- const sm=(a,k)=>{let s=a.slice(0,k).reduce((x,y)=>x+y,0),out=new Array(a.length).fill(null);out[k-1]=s;for(let i=k;i<a.length;i++){s=s-s/k+a[i];out[i]=s}return out};
+ const sm=(a,k)=>{const out=new Array(a.length).fill(null);if(a.length<k)return out;let s=a.slice(0,k).reduce((x,y)=>x+y,0)/k;out[k-1]=s;for(let i=k;i<a.length;i++){s=(s*(k-1)+a[i])/k;out[i]=s}return out};
  const sTR=sm(tr,n),sP=sm(pDM,n),sN=sm(nDM,n),dx=[];for(let i=0;i<d.length;i++){if(sTR[i]){const diP=100*sP[i]/sTR[i],diN=100*sN[i]/sTR[i];dx.push(Math.abs(diP-diN)/((diP+diN)||1)*100)}else dx.push(0)}
  const adx=dx.slice(-n).reduce((a,b)=>a+b,0)/n,last=d.length-1,diP=100*(sP[last]/(sTR[last]||1)),diN=100*(sN[last]/(sTR[last]||1));return{adx:rd(adx,1),diP:rd(diP,1),diN:rd(diN,1)}}
 let sym='NABIL',tf='D';

@@ -6,7 +6,6 @@ site asset distributed with the MIT-licensed nepse-data-api project.
 """
 from __future__ import annotations
 
-import json
 import logging
 import threading
 import time
@@ -28,6 +27,8 @@ CACHE_SECONDS = 60
 TIMEOUT_SECONDS = 12
 log = logging.getLogger(__name__)
 _lock = threading.Lock()
+# Held only while a network fetch runs; cache readers never wait on it.
+_fetch_lock = threading.Lock()
 _cached: dict[str, Any] | None = None
 _cached_at = 0.0
 _runtime: Any = None
@@ -102,23 +103,36 @@ def _fetch() -> dict[str, Any]:
 
 
 def get_public_snapshot(force_refresh: bool = False) -> dict[str, Any]:
-    """Return a cached public market snapshot, requesting at most once/minute."""
+    """Return a cached public market snapshot, requesting at most once/minute.
+
+    Cache reads take only the short `_lock`; the upstream request runs under a
+    separate `_fetch_lock` so one slow refresh never blocks cached responses,
+    and concurrent refreshes coalesce into a single request.
+    """
     global _cached, _cached_at
     with _lock:
+        seen = _cached_at
         now = time.monotonic()
         if not force_refresh and _cached is not None and now - _cached_at < CACHE_SECONDS:
             return {**_cached, "cached": True}
+    with _fetch_lock:
+        with _lock:
+            # Another thread may have refreshed while this one waited.
+            if _cached is not None and ((now - _cached_at < CACHE_SECONDS) if not force_refresh else _cached_at != seen):
+                return {**_cached, "cached": True}
         try:
             snapshot = _fetch()
-            _cached, _cached_at = snapshot, time.monotonic()
-            return {**snapshot, "cached": False}
         except Exception as exc:
             log.warning("Direct NEPSE website API request failed: %s", exc)
-            if _cached is not None:
-                _cached = {**_cached, "stale": True, "warning": "Refresh failed; showing last successful snapshot."}
-                _cached_at = time.monotonic()
-                return {**_cached, "cached": True}
+            with _lock:
+                if _cached is not None:
+                    _cached = {**_cached, "stale": True, "warning": "Refresh failed; showing last successful snapshot."}
+                    _cached_at = time.monotonic()
+                    return {**_cached, "cached": True}
             raise RuntimeError("NEPSE public website data is temporarily unavailable") from exc
+        with _lock:
+            _cached, _cached_at = snapshot, time.monotonic()
+        return {**snapshot, "cached": False}
 
 
 def reset_cache_for_tests() -> None:

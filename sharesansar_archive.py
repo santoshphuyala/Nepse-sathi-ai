@@ -10,6 +10,7 @@ import csv
 import io
 import json
 import math
+import os
 import re
 import threading
 import time
@@ -29,6 +30,8 @@ MAX_CSV_BYTES = 1_000_000
 MAX_ROWS = 2_000
 _timeout = 15
 _lock = threading.Lock()
+# Held only while a network fetch runs; cache readers never wait on it.
+_fetch_lock = threading.Lock()
 _cache: dict[str, tuple[float, dict[str, Any]]] = {}
 _SYMBOL = re.compile(r"^[A-Z0-9]{1,20}$")
 
@@ -80,14 +83,24 @@ def get_archive(ad_date: str, force_refresh: bool = False) -> dict[str, Any]:
     if parsed_date.isoformat() != ad_date:
         raise ValueError("date must be a valid YYYY-MM-DD date")
     cache_key = ad_date
+    filename = parsed_date.strftime("%m_%d_%Y") + ".csv"
+    api_url = f"{API_BASE}/{filename}"
+    headers = {"Accept": "application/vnd.github+json", "User-Agent": "NEPSE-Sathi-public-archive/1.0"}
+    token = os.getenv("GITHUB_TOKEN") or os.getenv("GH_TOKEN")
+    if token:
+        headers["Authorization"] = f"Bearer {token}"
     with _lock:
         now = time.monotonic()
-        cached = _cache.get(cache_key)
-        if not force_refresh and cached and now - cached[0] < CACHE_SECONDS:
-            return {**cached[1], "cached": True}
-        filename = parsed_date.strftime("%m_%d_%Y") + ".csv"
-        api_url = f"{API_BASE}/{filename}"
-        headers = {"Accept": "application/vnd.github+json", "User-Agent": "NEPSE-Sathi-public-archive/1.0"}
+        seen_entry = _cache.get(cache_key)
+        if not force_refresh and seen_entry and now - seen_entry[0] < CACHE_SECONDS:
+            return {**seen_entry[1], "cached": True}
+    # Fetch outside _lock so cached reads for other dates are never blocked,
+    # and _fetch_lock coalesces concurrent refreshes into a single request.
+    with _fetch_lock:
+        with _lock:
+            cached = _cache.get(cache_key)
+            if cached and ((now - cached[0] < CACHE_SECONDS) if not force_refresh else cached[0] != (seen_entry[0] if seen_entry else None)):
+                return {**cached[1], "cached": True}
         try:
             with httpx.Client(timeout=_timeout, verify=True, follow_redirects=False, headers=headers) as client:
                 with client.stream("GET", api_url, params={"ref": BRANCH}) as response:
@@ -121,10 +134,11 @@ def get_archive(ad_date: str, force_refresh: bool = False) -> dict[str, Any]:
             "cached": False,
             "data": rows,
         }
-        _cache[cache_key] = (time.monotonic(), result)
-        if len(_cache) > 50:
-            oldest = min(_cache, key=lambda key: _cache[key][0])
-            _cache.pop(oldest, None)
+        with _lock:
+            _cache[cache_key] = (time.monotonic(), result)
+            if len(_cache) > 50:
+                oldest = min(_cache, key=lambda key: _cache[key][0])
+                _cache.pop(oldest, None)
         return result
 
 

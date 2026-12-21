@@ -95,6 +95,16 @@ class DirectNepseTests(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, "temporarily unavailable"):
                 nepse_direct.get_public_snapshot()
 
+    def test_wasm_asset_matches_readme_sha256(self):
+        # The README documents this exact hash as the asset's provenance proof.
+        import hashlib
+        from pathlib import Path
+        wasm = Path(__file__).resolve().parents[1] / "static" / "vendor" / "nepse" / "css.wasm"
+        self.assertEqual(
+            hashlib.sha256(wasm.read_bytes()).hexdigest(),
+            "b4fcbf19e5ca67989d1ec45d59793dd6222b2e54a49915a7278f4c40bfedd4ec",
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -7,6 +7,7 @@ from __future__ import annotations
 import base64
 import json
 import math
+import os
 import re
 import threading
 import time
@@ -17,6 +18,7 @@ from typing import Any
 import httpx
 
 API_ROOT = "https://api.github.com/repos"
+REF = "main"
 CACHE_SECONDS = 3600
 MAX_BODY_BYTES = 3_000_000
 MAX_DATA_BYTES = 1_000_000
@@ -24,12 +26,22 @@ MAX_ROWS = 2_000
 TIMEOUT_SECONDS = 12
 _HEADERS = {"Accept": "application/vnd.github+json", "User-Agent": "NEPSE-Sathi-community-data/1.0"}
 _cache_lock = threading.Lock()
+# Held only while a refresh runs; cache readers never wait on it.
+_fetch_lock = threading.Lock()
 _cache: dict[str, Any] | None = None
 _cache_at = 0.0
 _SYMBOL = re.compile(r"^[A-Z0-9]{1,20}$")
-_SHA = re.compile(r"^[0-9a-f]{40}$")
-_PRICE_FILE = re.compile(r"^data/prices/prices_(\d{4}-\d{2}-\d{2})\.json$")
-_FUU_FILE = re.compile(r"^Data/(\d{4})_(\d{2})_(\d{2})\.csv$")
+_PRICE_FILE = re.compile(r"^prices_(\d{4}-\d{2}-\d{2})\.json$")
+_FUU_FILE = re.compile(r"^(\d{4})_(\d{2})_(\d{2})\.csv$")
+
+
+def _headers() -> dict[str, str]:
+    """GitHub API headers; an optional token raises the shared rate limit."""
+    headers = dict(_HEADERS)
+    token = os.getenv("GITHUB_TOKEN") or os.getenv("GH_TOKEN")
+    if token:
+        headers["Authorization"] = f"Bearer {token}"
+    return headers
 
 
 def _bounded_json(client: httpx.Client, url: str, params: dict[str, str] | None = None) -> Any:
@@ -116,18 +128,25 @@ def _contents_json(client: httpx.Client, owner: str, repo: str, path: str, ref: 
     return json.loads(raw), url
 
 
-def _latest_commit_files(client: httpx.Client, owner: str, repo: str, path: str) -> tuple[str, list[dict[str, Any]]]:
-    commits = _bounded_json(client, f"{API_ROOT}/{owner}/{repo}/commits", {"path": path, "per_page": "1"})
-    if not isinstance(commits, list) or not commits or not isinstance(commits[0], dict):
-        raise ValueError("No source update commit found")
-    sha = str(commits[0].get("sha", ""))
-    if not _SHA.fullmatch(sha):
-        raise ValueError("Invalid source revision")
-    detail = _bounded_json(client, f"{API_ROOT}/{owner}/{repo}/commits/{sha}")
-    files = detail.get("files") if isinstance(detail, dict) else None
-    if not isinstance(files, list) or len(files) > 1000:
-        raise ValueError("Invalid source commit files")
-    return sha, files
+def _latest_dated_file(client: httpx.Client, owner: str, repo: str, directory: str, pattern: re.Pattern[str]) -> tuple[str, str]:
+    """Pick the newest dated price file from a directory listing at the branch head.
+
+    A directory listing is used instead of a commit's `files` array because the
+    commit API truncates that array for large commits and would hide the file.
+    """
+    entries = _bounded_json(client, f"{API_ROOT}/{owner}/{repo}/contents/{directory}", {"ref": REF})
+    if not isinstance(entries, list) or len(entries) > 1000:
+        raise ValueError("Unexpected GitHub directory response")
+    matches = []
+    for entry in entries:
+        if not isinstance(entry, dict) or entry.get("type") != "file" or not isinstance(entry.get("path"), str):
+            continue
+        match = pattern.fullmatch(entry["path"].rsplit("/", 1)[-1])
+        if match:
+            matches.append(("-".join(match.groups()), entry["path"]))
+    if not matches:
+        raise ValueError("Source directory had no dated price file")
+    return max(matches)
 
 
 def _finish_source(source_id: str, name: str, owner: str, repo: str, url: str, rows: list[dict[str, Any]]) -> dict[str, Any]:
@@ -137,39 +156,26 @@ def _finish_source(source_id: str, name: str, owner: str, repo: str, url: str, r
 
 def _source_samir() -> dict[str, Any]:
     owner, repo = "SamirWagle", "Nepse-All-Scraper"
-    with httpx.Client(timeout=TIMEOUT_SECONDS, verify=True, follow_redirects=False, headers=_HEADERS) as client:
-        data, url = _contents_json(client, owner, repo, "docs/api/latest.json", "main")
+    with httpx.Client(timeout=TIMEOUT_SECONDS, verify=True, follow_redirects=False, headers=_headers()) as client:
+        data, url = _contents_json(client, owner, repo, "docs/api/latest.json", REF)
     rows = normalize_rows(data, mapping={"pct": "percent_change", "volume": "qty"})
     return _finish_source("samir", repo, owner, repo, url, rows)
 
 
 def _source_zeutonx() -> dict[str, Any]:
     owner, repo = "zeutonx", "NEPSE-Data"
-    with httpx.Client(timeout=TIMEOUT_SECONDS, verify=True, follow_redirects=False, headers=_HEADERS) as client:
-        sha, files = _latest_commit_files(client, owner, repo, "data/prices")
-        matches = [(m.group(1), f["filename"]) for f in files if isinstance(f, dict) and isinstance(f.get("filename"), str) if (m := _PRICE_FILE.fullmatch(f["filename"]))]
-        if not matches:
-            raise ValueError("Latest repository update had no daily price JSON")
-        date, path = max(matches)
-        raw, url = _contents(client, owner, repo, path, sha)
+    with httpx.Client(timeout=TIMEOUT_SECONDS, verify=True, follow_redirects=False, headers=_headers()) as client:
+        date, path = _latest_dated_file(client, owner, repo, "data/prices", _PRICE_FILE)
+        raw, url = _contents(client, owner, repo, path, REF)
     rows = normalize_rows(json.loads(raw), default_date=date, mapping={"pct": "pct_change", "volume": "volume"})
     return _finish_source("zeutonx", repo, owner, repo, url, rows)
 
 
 def _source_fuunshi() -> dict[str, Any]:
     owner, repo = "fuunshi", "ShareSansarDataScrape"
-    with httpx.Client(timeout=TIMEOUT_SECONDS, verify=True, follow_redirects=False, headers=_HEADERS) as client:
-        sha, files = _latest_commit_files(client, owner, repo, "Data")
-        matches = []
-        for file in files:
-            if isinstance(file, dict) and isinstance(file.get("filename"), str):
-                match = _FUU_FILE.fullmatch(file["filename"])
-                if match:
-                    matches.append(("-".join(match.groups()), file["filename"]))
-        if not matches:
-            raise ValueError("Latest repository update had no dated price CSV")
-        date, path = max(matches)
-        raw, url = _contents(client, owner, repo, path, sha)
+    with httpx.Client(timeout=TIMEOUT_SECONDS, verify=True, follow_redirects=False, headers=_headers()) as client:
+        date, path = _latest_dated_file(client, owner, repo, "Data", _FUU_FILE)
+        raw, url = _contents(client, owner, repo, path, REF)
     from sharesansar_archive import parse_csv
     rows = normalize_rows(parse_csv(raw.decode("utf-8-sig")), default_date=date, mapping={"pct": "pctChange", "volume": "volume"})
     return _finish_source("fuunshi", repo, owner, repo, url, rows)
@@ -196,24 +202,38 @@ def _build_latest() -> dict[str, Any]:
 
 
 def get_latest_sources(force_refresh: bool = False) -> dict[str, Any]:
+    """Return cached community sources; refreshes are coalesced to one in-flight run.
+
+    Cache reads take only the short `_cache_lock`; `_build_latest` runs under a
+    separate `_fetch_lock`, so a slow refresh never blocks cached responses.
+    """
     global _cache, _cache_at
     with _cache_lock:
+        seen = _cache_at
         now = time.monotonic()
         if not force_refresh and _cache is not None and now - _cache_at < CACHE_SECONDS:
             return {**_cache, "cached": True}
+    with _fetch_lock:
+        with _cache_lock:
+            # Another thread may have refreshed while this one waited.
+            if _cache is not None and ((now - _cache_at < CACHE_SECONDS) if not force_refresh else _cache_at != seen):
+                return {**_cache, "cached": True}
         try:
             result = _build_latest()
         except Exception:
-            if _cache is not None:
-                _cache_at = time.monotonic()
-                return {**_cache, "cached": True, "stale": True, "warning": "Refresh failed; showing cached results."}
+            with _cache_lock:
+                if _cache is not None:
+                    _cache_at = time.monotonic()
+                    return {**_cache, "cached": True, "stale": True, "warning": "Refresh failed; showing cached results."}
             raise RuntimeError("Could not load current community market sources")
         if result["available"]:
-            _cache, _cache_at = result, time.monotonic()
+            with _cache_lock:
+                _cache, _cache_at = result, time.monotonic()
             return {**result, "cached": False}
-        if _cache is not None:
-            _cache_at = time.monotonic()
-            return {**_cache, "cached": True, "stale": True, "warning": "All source refreshes failed; showing cached results."}
+        with _cache_lock:
+            if _cache is not None:
+                _cache_at = time.monotonic()
+                return {**_cache, "cached": True, "stale": True, "warning": "All source refreshes failed; showing cached results."}
         return {**result, "cached": False}
 
 

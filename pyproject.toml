@@ -1,0 +1,13 @@
+[tool.ruff]
+target-version = "py311"
+line-length = 160
+
+[tool.ruff.lint]
+# E9 (syntax/undefined names) + F (pyflakes: unused imports, undefined names,
+# redefinitions). Style rules (E4/E7 one-liners, line length) are deliberately
+# not enforced: the codebase uses dense single-line guards such as
+# `if not m: continue` throughout, matching its `def f(): return ...` style.
+select = ["E9", "F"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

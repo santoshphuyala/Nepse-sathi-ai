@@ -11,14 +11,18 @@ on:
     paths: ['android/**', 'nepse-sathi-mobile.html', 'static/charts.html', '.github/workflows/android-debug.yml']
   pull_request:
     paths: ['android/**', 'nepse-sathi-mobile.html', 'static/charts.html', '.github/workflows/android-debug.yml']
+concurrency:
+  group: android-debug-${{ github.ref }}
+  # Never cancel a manually dispatched one-time release build.
+  cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' }}
 permissions:
   contents: read
 jobs:
   build:
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
         with:
           distribution: temurin
           java-version: '17'
@@ -28,7 +32,7 @@ jobs:
       - name: Build debug APK
         working-directory: android
         run: ./gradlew --no-daemon assembleDebug
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: nepse-sathi-debug-apk
           path: android/app/build/outputs/apk/debug/app-debug.apk
@@ -38,8 +42,8 @@ jobs:
     if: github.event_name == 'workflow_dispatch' && inputs.one_time_release
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
         with:
           distribution: temurin
           java-version: '17'
@@ -64,7 +68,7 @@ jobs:
       - name: Build one-time signed release APK
         working-directory: android
         run: ./gradlew --no-daemon assembleRelease
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: nepse-sathi-one-time-release-apk
           path: android/app/build/outputs/apk/release/app-release.apk

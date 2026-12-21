@@ -76,6 +76,57 @@ class CacheTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 latest._contents(object(), "a", "b", "x.json", "main")
 
+    def test_picks_newest_dated_file_from_directory_listing(self):
+        entries = [
+            {"type": "file", "path": "data/prices/prices_2026-12-18.json"},
+            {"type": "file", "path": "data/prices/prices_2026-12-20.json"},
+            {"type": "file", "path": "data/prices/README.md"},
+            {"type": "dir", "path": "data/prices/archive"},
+        ]
+        with patch.object(latest, "_bounded_json", return_value=entries) as fetch:
+            date, path = latest._latest_dated_file(object(), "o", "r", "data/prices", latest._PRICE_FILE)
+        self.assertEqual(date, "2026-12-20")
+        self.assertEqual(path, "data/prices/prices_2026-12-20.json")
+        self.assertEqual(fetch.call_args[0][1], "https://api.github.com/repos/o/r/contents/data/prices")
+        self.assertEqual(fetch.call_args[0][2], {"ref": latest.REF})
+        for bad in ([{"type": "file", "path": "data/prices/README.md"}], {"type": "file"}):
+            with patch.object(latest, "_bounded_json", return_value=bad):
+                with self.assertRaises(ValueError):
+                    latest._latest_dated_file(object(), "o", "r", "data/prices", latest._PRICE_FILE)
+
+    def test_github_token_is_added_to_headers_when_configured(self):
+        with patch.dict(latest.os.environ, {"GITHUB_TOKEN": "abc123"}):
+            self.assertEqual(latest._headers()["Authorization"], "Bearer abc123")
+        with patch.dict(latest.os.environ, {}, clear=True):
+            self.assertNotIn("Authorization", latest._headers())
+
+    def test_cached_reads_are_not_blocked_by_inflight_refresh(self):
+        import threading
+        started, release = threading.Event(), threading.Event()
+        fresh = {"fetchedAt": "new", "sources": [{"id": "ok"}], "available": 1}
+
+        def slow_build():
+            started.set()
+            self.assertTrue(release.wait(5))
+            return fresh
+
+        latest._cache = {"fetchedAt": "old", "sources": [], "available": 1}
+        latest._cache_at = latest.time.monotonic()
+        result = {}
+        with patch.object(latest, "_build_latest", side_effect=slow_build):
+            refresh = threading.Thread(target=lambda: result.update(refreshed=latest.get_latest_sources(force_refresh=True)))
+            refresh.start()
+            self.assertTrue(started.wait(5), "refresh did not start")
+            reader = threading.Thread(target=lambda: result.update(hit=latest.get_latest_sources()))
+            reader.start()
+            reader.join(timeout=2)
+            self.assertFalse(reader.is_alive(), "cached read blocked behind an in-flight refresh")
+            release.set()
+            refresh.join(timeout=5)
+        self.assertFalse(refresh.is_alive())
+        self.assertTrue(result["hit"]["cached"])
+        self.assertFalse(result["refreshed"]["cached"])
+
 
 if __name__ == "__main__":
     unittest.main()

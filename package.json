@@ -3,7 +3,8 @@
   "private": true,
   "scripts": {
     "test": "npm run test:js",
-    "test:js": "node tests/test_auto_backup.js && node tests/test_excel_backup.js && node tests/test_backup_ui.js && node tests/test_browser.js && node tests/test_watchlist.js && node tests/test_portfolio_tools.js && node tests/test_financial_tools.js && node tests/test_index_overview.js && node tests/test_more_tools.js && node tests/test_backtest.js && node tests/test_ledger.js && node tests/test_dashboard_nav.js && node tests/test_tauri_bridge.js && node tests/test_android_packaging.js && node tests/test_source_sync.js",
+    "test:js": "node --test tests/test_*.js",
+    "sync:standalone": "node scripts/sync-standalone.cjs",
     "test:backup": "node tests/test_auto_backup.js",
     "test:excel": "node tests/test_excel_backup.js",
     "test:ui": "node tests/test_backup_ui.js"

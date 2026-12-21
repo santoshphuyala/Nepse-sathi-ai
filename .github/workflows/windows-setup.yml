@@ -5,19 +5,23 @@ on:
     paths: ['desktop/**', 'nepse-sathi-mobile.html', '.github/workflows/windows-setup.yml']
   pull_request:
     paths: ['desktop/**', 'nepse-sathi-mobile.html', '.github/workflows/windows-setup.yml']
+concurrency:
+  group: windows-setup-${{ github.ref }}
+  # Never cancel a manually dispatched installer build.
+  cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' }}
 permissions:
   contents: read
 jobs:
   windows:
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
         with:
           node-version: '22'
           cache: npm
           cache-dependency-path: desktop/package-lock.json
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
       - name: Install desktop dependencies
         working-directory: desktop
         run: npm ci
@@ -29,7 +33,7 @@ jobs:
       - name: Build Tauri Windows setup
         working-directory: desktop
         run: npm run build:win
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: nepse-sathi-windows-tauri-setup
           path: desktop/src-tauri/target/release/bundle/nsis/*-setup.exe

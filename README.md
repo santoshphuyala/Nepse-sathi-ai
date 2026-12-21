@@ -4,7 +4,7 @@ A technical-signal viewer for NEPSE prices. **Not investment advice.** Signals a
 
 ## Server setup
 
-Python 3.10+ is required. Create a virtual environment and install dependencies:
+Python 3.11 or newer is required (Python 3.10 reached end-of-life in October 2026, and the pinned dependencies require 3.11+). Create a virtual environment and install dependencies:
 
 ```sh
 python -m venv .venv
@@ -17,6 +17,27 @@ uvicorn main:app --host 127.0.0.1 --port 8000
 Open http://localhost:8000 and press **Sync prices**. Enter the token from the server environment when prompted; it is kept in the browser's session storage. Sync and AI require the `X-API-Token` header. Restarting with a different token requires a new prompt. The separate **AI → AI Market Brief** section summarizes market breadth, sector averages and top movers from the last synced snapshot. It does not send portfolio, watchlist or other local browser data. For optional paid AI commentary, set `ANTHROPIC_API_KEY`; set `ANTHROPIC_MODEL` to override the default `claude-haiku-4-5` model. The AI brief is generated from unadjusted technical market data and is not a forecast or investment advice.
 
 The application is intended for a trusted single-user environment. Do not expose it publicly: reads are unauthenticated, the simple rate limit and sync lock are per process, and HTTP does not protect the token in transit. If using it on a phone or multiple workers, deploy behind a properly configured authenticated HTTPS proxy with shared rate limiting and synchronization; bind `0.0.0.0` only when that protection is in place.
+
+Optionally set `GITHUB_TOKEN` (or `GH_TOKEN`) so the community-snapshot and Sharesansar-archive readers authenticate to the GitHub API; without it they use the shared unauthenticated rate limit of 60 requests per hour per IP.
+
+## API reference
+
+Server routes as defined in `main.py`. Reads are unauthenticated; `X-API-Token` (the `NEPSE_API_TOKEN` value) is required only where noted. Upstream-facing routes accept `refresh=true` to bypass their in-process cache.
+
+| Method | Path | Auth | Purpose |
+| --- | --- | --- | --- |
+| GET | `/` | — | Main browser app (`static/index.html`) |
+| GET | `/charts`, `/technical-analysis` | — | Chart and technical-analysis pages (also served as `.html`) |
+| GET | `/extra.js`, `/calendar.js`, `/bs-calendar-data.js`, `/portfolio-tools.js`, `/price-history.js`, `/excel-backup.js`, `/auto-backup.js`, `/exceljs.min.js` | — | App scripts (sent with `Cache-Control: no-cache`) |
+| GET | `/api/market` | — | Latest synced snapshot: market date and stock list |
+| GET | `/api/stock/{sym}` | — | One stock with score, signal and history (404 if unknown) |
+| GET | `/api/ohlcv/{sym}` | — | Daily OHLCV bars for charting (404 if unknown) |
+| POST | `/api/sync` | `X-API-Token` | Download and load the price archive (409 if a sync is running, 429 rate limit) |
+| POST | `/api/ai/market` | `X-API-Token` | AI market brief; `?lang=en` or `?lang=ne` |
+| POST | `/api/ai/{sym}` | `X-API-Token` | AI commentary for one stock; `?lang=en` or `?lang=ne` |
+| GET | `/api/nepse/public-market` | — | Read-only NEPSE website snapshot (502 if upstream fails) |
+| GET | `/api/market/community-latest` | — | Latest published rows from three community repositories (502 if upstream fails) |
+| GET | `/api/sharesansar/archive?date=YYYY-MM-DD` | — | One dated CSV from the public archive (422 invalid or missing date, 404 not published, 502 upstream) |
 
 ## Data and storage
 
@@ -33,12 +54,13 @@ The separate **Broker info** page includes public profile/contact details and of
 ```sh
 pip install -r requirements-dev.txt
 python -m pytest -q
+ruff check .
 npm ci
 npm test
 ```
-Python tests use generated price fixtures and mock network calls; they do not require a live data feed. `npm test` runs the complete browser, backup, portfolio, desktop/Android packaging and standalone-source synchronization suites. The same Python and JavaScript suites run in GitHub Actions. Use `node --check static/extra.js` for a focused JavaScript syntax check.
+Python tests use generated price fixtures and mock network calls; they do not require a live data feed. `npm test` runs every `tests/test_*.js` file with Node's built-in test runner: browser, backup, portfolio, desktop/Android packaging and standalone-source synchronization suites. The same lint, Python (3.11 and 3.12, with coverage) and JavaScript jobs run in GitHub Actions. Use `node --check static/extra.js` for a focused JavaScript syntax check.
 
-The FastAPI server serves the maintained browser application from `static/index.html` and its chart/technical-analysis pages from `static/`. The root `index.html` is a byte-for-byte standalone copy of `nepse-sathi-mobile.html`, used by the Android and desktop wrappers; root chart and technical-analysis HTML files are mirrored standalone distributions. Keep these copies synchronized when updating the canonical `static/` pages or mobile source; `npm test` checks the expected mirrors and packaging embeds.
+The FastAPI server serves the maintained browser application from `static/index.html` and its chart/technical-analysis pages from `static/`. The root `index.html` is a byte-for-byte standalone copy of `nepse-sathi-mobile.html`, used by the Android and desktop wrappers; root chart and technical-analysis HTML files are mirrored standalone distributions. When updating the canonical `static/*.js` files or the mobile source, run `npm run sync:standalone`: it refreshes the files embedded between `/* BEGIN sync:… */` markers inside `nepse-sathi-mobile.html` and mirrors the page to `index.html`. `node scripts/sync-standalone.cjs --check` reports drift without writing, and `npm test` checks the expected mirrors and packaging embeds.
 
 ## Calendar, language and watchlist
 
@@ -92,7 +114,7 @@ The server app also provides an experimental read-only snapshot in **More tools 
 
 The **Data settings** page lists all configured market-data publishers and official investor-information links, shows the available manual-update actions, and lets a user refresh the main app price archive, request an uncached direct-NEPSE snapshot, refresh all community latest feeds, or fetch a selected historical archive date. The direct-NEPSE, community, and date-specific archive routes accept `refresh=true` to bypass their normal in-process cache. The main app price update uses the existing authenticated `/api/sync` operation and still requires the server token; it does not use broker/TMS credentials. The settings are session-local UI only and do not change or persist source configuration.
 
-The official-sources panel also offers a community-latest comparison backed by `/api/market/community-latest`. It reads published price files only (does not execute community scraper code) from [SamirWagle/Nepse-All-Scraper](https://github.com/SamirWagle/Nepse-All-Scraper), [zeutonx/NEPSE-Data](https://github.com/zeutonx/NEPSE-Data), and [fuunshi/ShareSansarDataScrape](https://github.com/fuunshi/ShareSansarDataScrape). The first two resolve the latest daily price file using GitHub's commit API; fuunshi's dated CSV is selected from its latest commit. Per-source market date, repository/file link, unavailable state, and row counts are shown independently; repository commit timestamps are not treated as quote freshness. The values are third-party, may differ in date or coverage, and are neither official nor live NEPSE data. Responses and rows are bounded, data is normalized and validated, successful aggregate results are cached for one hour, and refresh failures fall back safely to cached data or show source unavailability. Verify each repository's license and attribution terms before redistribution; links identify the respective publisher. The page also offers an exact-date reader for CSV files in [sbmagar13/sharesansar_datascrape](https://github.com/sbmagar13/sharesansar_datascrape), using GitHub's public Contents API (`api.github.com/repos/sbmagar13/sharesansar_datascrape/contents/data/{MM_DD_YYYY}.csv?ref=main`). The reader parses and validates per-security daily OHLC, LTP, volume, turnover and transaction-count fields. This is a community-maintained historical archive, not a live feed, raw floorsheet transactions, or an official NEPSE/Sharesansar API; missing dates or incorrect data are possible. The endpoint is fixed to this repository, response/CSV sizes and row counts are bounded, successful files are cached for six hours, and users can open the original dated CSV. The repository is MIT-licensed; its scraper code is not run by this app.
+The official-sources panel also offers a community-latest comparison backed by `/api/market/community-latest`. It reads published price files only (does not execute community scraper code) from [SamirWagle/Nepse-All-Scraper](https://github.com/SamirWagle/Nepse-All-Scraper), [zeutonx/NEPSE-Data](https://github.com/zeutonx/NEPSE-Data), and [fuunshi/ShareSansarDataScrape](https://github.com/fuunshi/ShareSansarDataScrape). The newest dated price file in the zeutonx and fuunshi repositories is selected from the branch's directory listing rather than a commit's file list, which GitHub truncates for large commits. Both this reader and the dated archive reader send `GITHUB_TOKEN` (or `GH_TOKEN`) when it is set in the server environment, raising the otherwise shared unauthenticated GitHub rate limit of 60 requests per hour per IP. Per-source market date, repository/file link, unavailable state, and row counts are shown independently; repository commit timestamps are not treated as quote freshness. The values are third-party, may differ in date or coverage, and are neither official nor live NEPSE data. Responses and rows are bounded, data is normalized and validated, successful aggregate results are cached for one hour, and refresh failures fall back safely to cached data or show source unavailability. Verify each repository's license and attribution terms before redistribution; links identify the respective publisher. The page also offers an exact-date reader for CSV files in [sbmagar13/sharesansar_datascrape](https://github.com/sbmagar13/sharesansar_datascrape), using GitHub's public Contents API (`api.github.com/repos/sbmagar13/sharesansar_datascrape/contents/data/{MM_DD_YYYY}.csv?ref=main`). The reader parses and validates per-security daily OHLC, LTP, volume, turnover and transaction-count fields. This is a community-maintained historical archive, not a live feed, raw floorsheet transactions, or an official NEPSE/Sharesansar API; missing dates or incorrect data are possible. The endpoint is fixed to this repository, response/CSV sizes and row counts are bounded, successful files are cached for six hours, and users can open the original dated CSV. The repository is MIT-licensed; its scraper code is not run by this app.
 
 ### Price alerts, WACC and tax estimates
 
@@ -107,3 +129,7 @@ The **Ledger** tab is a separate, manually entered record with owner filters. Ex
 Alert rules can be paused, resumed and rearmed. The most recent 500 triggers are retained locally (30 displayed); the history records the observed market date and time the app checked it, not the time the threshold was crossed. Alerts are not monitored in the background. Manual JSON and full backups include ledger entries and alert history; restoring a legacy JSON without these fields leaves existing records unchanged.
 
 The **More** tab also includes an experimental single-symbol moving-average backtest. It is **not** a test of the app's recommendation signals. It uses available unadjusted closing prices, assumes hypothetical same-close fills, applies a user-entered cost per trade and liquidates at the end. Corporate actions, dividends, slippage, taxes and delisted shares are excluded. Results are not predictive.
+
+## License
+
+This project is licensed under the MIT License — see [LICENSE](LICENSE). Third-party components remain under their own licenses: ExcelJS (`static/vendor/EXCELJS-LICENSE.txt`), the `nepse-data-api` token-decoding WASM (`static/vendor/nepse/LICENSE`), and the lightweight-charts library bundled by the desktop build.

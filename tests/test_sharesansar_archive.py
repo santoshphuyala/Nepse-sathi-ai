@@ -91,6 +91,16 @@ class SharesansarArchiveTests(unittest.TestCase):
             with self.assertRaises(FileNotFoundError):
                 archive.get_archive("2026-11-12")
 
+    def test_github_token_is_sent_when_configured(self):
+        raw = CSV.encode()
+        metadata = {"type": "file", "path": "data/11_11_2026.csv", "encoding": "base64",
+                    "content": base64.b64encode(raw).decode()}
+        client = Client(Response(json.dumps(metadata).encode()))
+        with patch.dict(archive.os.environ, {"GITHUB_TOKEN": "abc123"}), \
+                patch.object(archive.httpx, "Client", side_effect=lambda **kw: (setattr(client, "kwargs", kw) or client)):
+            archive.get_archive("2026-11-11")
+        self.assertEqual(client.kwargs["headers"]["Authorization"], "Bearer abc123")
+
 
 if __name__ == "__main__":
     unittest.main()

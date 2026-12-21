@@ -1,5 +1,4 @@
 import io, os, re, threading, zipfile, time, hmac, logging, tempfile
-from datetime import date
 from urllib.parse import urlsplit
 from pathlib import Path
 import httpx, pandas as pd
@@ -40,6 +39,8 @@ log = logging.getLogger(__name__)
 app = FastAPI(title="NEPSE Sathi")
 
 def analyse(df):
+    if len(df) < 60:
+        raise ValueError("Analysis requires at least 60 price rows")
     c = df.close
     s20, s50 = c.rolling(20).mean(), c.rolling(50).mean()
     d = c.diff()
@@ -139,7 +140,7 @@ def load(blob):
 
 if CACHE.exists():
     try: SNAPSHOT = load(CACHE.read_bytes())
-    except Exception as e: print("Cache ignored:", e)
+    except Exception as e: log.warning("Cache ignored: %s", e)
 
 @app.get("/")
 def home(): return FileResponse(BASE / "static" / "index.html", headers={"Cache-Control": "no-cache"})
@@ -152,15 +153,20 @@ def charts(): return FileResponse(BASE / "static" / "charts.html", headers={"Cac
 @app.get("/technical-analysis.html")
 def technical_analysis(): return FileResponse(BASE / "static" / "technical-analysis.html", headers={"Cache-Control": "no-cache"})
 
+# Assets are revalidated on each load (Starlette sends ETags), so stale
+# cache-busted bundles cannot outlive an updated file.
+ASSET_HEADERS = {"Cache-Control": "no-cache"}
+
 @app.get("/extra.js")
-def extra(): return FileResponse(BASE / "static" / "extra.js")
+def extra(): return FileResponse(BASE / "static" / "extra.js", headers=ASSET_HEADERS)
 
 def authorize(request: Request, action: str):
     token = os.getenv("NEPSE_API_TOKEN", "")
     supplied = request.headers.get("X-API-Token", "")
     if not token:
         raise HTTPException(503, "Set NEPSE_API_TOKEN to enable sync and AI")
-    if not hmac.compare_digest(token, supplied):
+    # Compare as bytes: hmac.compare_digest rejects non-ASCII str inputs with TypeError.
+    if not hmac.compare_digest(token.encode("utf-8"), supplied.encode("utf-8")):
         raise HTTPException(401, "Invalid API token")
     origin = request.headers.get("origin")
     if origin and urlsplit(origin).netloc != request.headers.get("host"):
@@ -174,25 +180,25 @@ def authorize(request: Request, action: str):
         requests_seen[action] = recent + [now]
 
 @app.get("/price-history.js")
-def price_history_script(): return FileResponse(BASE / "static" / "price-history.js")
+def price_history_script(): return FileResponse(BASE / "static" / "price-history.js", headers=ASSET_HEADERS)
 
 @app.get("/excel-backup.js")
-def excel_backup_script(): return FileResponse(BASE / "static" / "excel-backup.js")
+def excel_backup_script(): return FileResponse(BASE / "static" / "excel-backup.js", headers=ASSET_HEADERS)
 
 @app.get("/exceljs.min.js")
-def exceljs_script(): return FileResponse(BASE / "static" / "vendor" / "exceljs.min.js")
+def exceljs_script(): return FileResponse(BASE / "static" / "vendor" / "exceljs.min.js", headers=ASSET_HEADERS)
 
 @app.get("/auto-backup.js")
-def auto_backup_script(): return FileResponse(BASE / "static" / "auto-backup.js")
+def auto_backup_script(): return FileResponse(BASE / "static" / "auto-backup.js", headers=ASSET_HEADERS)
 
 @app.get("/portfolio-tools.js")
-def portfolio_tools(): return FileResponse(BASE / "static" / "portfolio-tools.js")
+def portfolio_tools(): return FileResponse(BASE / "static" / "portfolio-tools.js", headers=ASSET_HEADERS)
 
 @app.get("/calendar.js")
-def calendar(): return FileResponse(BASE / "static" / "calendar.js")
+def calendar(): return FileResponse(BASE / "static" / "calendar.js", headers=ASSET_HEADERS)
 
 @app.get("/bs-calendar-data.js")
-def calendar_data(): return FileResponse(BASE / "static" / "bs-calendar-data.js")
+def calendar_data(): return FileResponse(BASE / "static" / "bs-calendar-data.js", headers=ASSET_HEADERS)
 
 @app.post("/api/sync")
 def sync(request: Request):
@@ -274,8 +280,10 @@ def stock(sym: str):
 def stock_ohlcv(sym: str):
     sym = sym.upper()
     snapshot = SNAPSHOT
-    if sym not in snapshot.get("ohlcv", {}): raise HTTPException(404, "Unknown symbol")
-    return {"symbol": sym, "sector": snapshot["stocks"][sym]["sector"], "bars": snapshot["ohlcv"][sym]}
+    bars = snapshot.get("ohlcv", {}).get(sym)
+    info = snapshot.get("stocks", {}).get(sym)
+    if bars is None or info is None: raise HTTPException(404, "Unknown symbol")
+    return {"symbol": sym, "sector": info["sector"], "bars": bars}
 
 def ai_commentary(prompt: str) -> str:
     key = os.getenv("ANTHROPIC_API_KEY")

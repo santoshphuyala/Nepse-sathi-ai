@@ -4,6 +4,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 import pandas as pd
 import pytest
+from fastapi import Request
 from fastapi.testclient import TestClient
 
 import main
@@ -99,6 +100,24 @@ def test_stale_symbols_are_filtered_at_five_calendar_days():
     }))
     assert 'FIVEOLD' in snap['stocks']
     assert 'SIXOLD' not in snap['stocks']
+
+
+def test_analysis_requires_minimum_rows():
+    with pytest.raises(ValueError, match="at least 60"):
+        main.analyse(prices(count=30))
+
+
+def test_authorize_rejects_non_ascii_token_with_401():
+    # Raw HTTP clients can send Latin-1 header bytes; compare_digest must not
+    # raise TypeError (which would surface as a 500) on them.
+    scope = {
+        "type": "http", "method": "POST", "path": "/api/sync",
+        "headers": [(b"x-api-token", "tökén".encode("latin-1")), (b"host", b"testserver")],
+        "query_string": b"",
+    }
+    with pytest.raises(main.HTTPException) as exc:
+        main.authorize(Request(scope), "sync")
+    assert exc.value.status_code == 401
 
 
 def test_analysis_handles_flat_prices():
@@ -208,9 +227,64 @@ def test_ai_requires_token_and_hides_upstream_errors(monkeypatch):
     assert r.status_code == 502 and 'secret' not in r.text
 
 
+def test_data_source_routes_map_upstream_errors(monkeypatch):
+    client = TestClient(main.app)
+
+    monkeypatch.setattr(main, 'get_public_snapshot', lambda force_refresh=False: {'data': {'index': []}, 'cached': False})
+    assert client.get('/api/nepse/public-market').status_code == 200
+
+    monkeypatch.setattr(main, 'get_latest_sources', lambda force_refresh=False: {'sources': [], 'available': 0})
+    assert client.get('/api/market/community-latest').status_code == 200
+
+    seen = {}
+    monkeypatch.setattr(main, 'get_archive',
+                        lambda date, force_refresh=False: seen.update(date=date, force=force_refresh) or {'count': 3})
+    response = client.get('/api/sharesansar/archive', params={'date': '2025-01-01', 'refresh': 'true'})
+    assert response.status_code == 200
+    assert seen == {'date': '2025-01-01', 'force': True}
+    assert client.get('/api/sharesansar/archive').status_code == 422  # missing date
+
+    def raiser(error):
+        def _raise(*args, **kwargs):
+            raise error
+        return _raise
+
+    for error, status in [(ValueError('bad date'), 422), (FileNotFoundError('missing'), 404),
+                          (RuntimeError('upstream down'), 502)]:
+        monkeypatch.setattr(main, 'get_archive', raiser(error))
+        assert client.get('/api/sharesansar/archive', params={'date': '2025-01-01'}).status_code == status
+    for getter in ('get_public_snapshot', 'get_latest_sources'):
+        monkeypatch.setattr(main, getter, raiser(RuntimeError('upstream down')))
+    assert client.get('/api/nepse/public-market').status_code == 502
+    assert client.get('/api/market/community-latest').status_code == 502
+
+
+def test_chart_pages_and_ohlcv_route(monkeypatch):
+    client = TestClient(main.app)
+    assert client.get('/charts').status_code == 200
+    assert client.get('/charts.html').status_code == 200
+    assert client.get('/technical-analysis').status_code == 200
+    assert client.get('/api/ohlcv/unknown').status_code == 404
+    monkeypatch.setattr(main, 'SNAPSHOT', {
+        'date': '2025-03-11', 'history': {},
+        'stocks': {'NABIL': {'symbol': 'NABIL', 'sector': 'Commercial Banks'}},
+        'ohlcv': {'NABIL': [{'time': '2025-03-11', 'close': 500}]},
+    })
+    response = client.get('/api/ohlcv/nabil')
+    assert response.status_code == 200
+    assert response.json() == {'symbol': 'NABIL', 'sector': 'Commercial Banks',
+                               'bars': [{'time': '2025-03-11', 'close': 500}]}
+    # An ohlcv entry without a matching stock must 404, not crash with a 500.
+    monkeypatch.setattr(main, 'SNAPSHOT', {'date': '2025-03-11', 'stocks': {}, 'history': {},
+                                           'ohlcv': {'GHOST': [{'time': '2025-03-11', 'close': 1}]}})
+    assert client.get('/api/ohlcv/GHOST').status_code == 404
+
+
 def test_calendar_assets_served():
     client = TestClient(main.app)
     assert client.get('/').headers['cache-control'] == 'no-cache'
+    assert client.get('/price-history.js').headers['cache-control'] == 'no-cache'
+    assert client.get('/auto-backup.js').headers['cache-control'] == 'no-cache'
     assert 'calendarBSToAD' in client.get('/calendar.js').text
     assert 'BS_CAL_Y1=2199' in client.get('/bs-calendar-data.js').text
     assert 'importCSV' in client.get('/portfolio-tools.js').text

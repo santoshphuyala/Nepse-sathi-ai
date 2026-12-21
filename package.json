@@ -11,7 +11,7 @@
   },
   "devDependencies": {
     "fake-indexeddb": "6.2.4",
-    "jsdom": "26.1.0"
+    "jsdom": "31.3.0"
   },
   "dependencies": {
     "exceljs": "4.4.0"

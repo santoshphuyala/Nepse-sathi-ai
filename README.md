@@ -129,3 +129,7 @@ The **Ledger** tab is a separate, manually entered record with owner filters. Ex
 Alert rules can be paused, resumed and rearmed. The most recent 500 triggers are retained locally (30 displayed); the history records the observed market date and time the app checked it, not the time the threshold was crossed. Alerts are not monitored in the background. Manual JSON and full backups include ledger entries and alert history; restoring a legacy JSON without these fields leaves existing records unchanged.
 
 The **More** tab also includes an experimental single-symbol moving-average backtest. It is **not** a test of the app's recommendation signals. It uses available unadjusted closing prices, assumes hypothetical same-close fills, applies a user-entered cost per trade and liquidates at the end. Corporate actions, dividends, slippage, taxes and delisted shares are excluded. Results are not predictive.
+
+## License
+
+This project is licensed under the MIT License — see [LICENSE](LICENSE). Third-party components remain under their own licenses: ExcelJS (`static/vendor/EXCELJS-LICENSE.txt`), the `nepse-data-api` token-decoding WASM (`static/vendor/nepse/LICENSE`), and the lightweight-charts library bundled by the desktop build.

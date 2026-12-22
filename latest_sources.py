@@ -223,8 +223,9 @@ def get_latest_sources(force_refresh: bool = False) -> dict[str, Any]:
         except Exception:
             with _cache_lock:
                 if _cache is not None:
+                    _cache = {**_cache, "stale": True, "warning": "Refresh failed; showing cached results."}
                     _cache_at = time.monotonic()
-                    return {**_cache, "cached": True, "stale": True, "warning": "Refresh failed; showing cached results."}
+                    return {**_cache, "cached": True}
             raise RuntimeError("Could not load current community market sources")
         if result["available"]:
             with _cache_lock:
@@ -232,8 +233,9 @@ def get_latest_sources(force_refresh: bool = False) -> dict[str, Any]:
             return {**result, "cached": False}
         with _cache_lock:
             if _cache is not None:
+                _cache = {**_cache, "stale": True, "warning": "All source refreshes failed; showing cached results."}
                 _cache_at = time.monotonic()
-                return {**_cache, "cached": True, "stale": True, "warning": "All source refreshes failed; showing cached results."}
+                return {**_cache, "cached": True}
         return {**result, "cached": False}
 
 

@@ -226,7 +226,7 @@ function dp(){const l=pxOf(sym),r=rng([...sym+dtOf()].reduce((h,c)=>h*31+c.charC
  for(let i=0;i<5;i++){const bq=Math.round(10+r()*r()*4000),aq=Math.round(10+r()*r()*4000);tb+=bq;ta+=aq;rs+=`<tr><td class="u">${bq}</td><td class="u">${fp(rd(l-.1*i))}</td><td class="d">${fp(rd(l+.1*(i+1)))}</td><td class="d">${aq}</td></tr>`}
  const pc=Math.round(tb/(tb+ta)*100);
  $('#dp').innerHTML=`<div style="padding:8px 10px;border-bottom:1px solid var(--b)"><b>Market depth</b> <small style="color:var(--m)">simulated</small><table style="width:100%;font-size:12px;text-align:right;margin-top:4px"><tr style="color:var(--m)"><th>Bid qty</th><th>Bid</th><th>Ask</th><th>Ask qty</th></tr>${rs}<tr><td colspan="2"><b>${tb}</b></td><td colspan="2"><b>${ta}</b></td></tr></table><div style="display:flex;height:6px;margin-top:6px"><i style="width:${pc}%;background:var(--up)"></i><i style="flex:1;background:var(--dn)"></i></div><small style="color:var(--m)">Buy ${pc}% · Sell ${100-pc}%</small></div>`}
-const comm=a=>Math.max(10,a*(a<=5e4?.004:a<=5e5?.0037:a<=2e6?.0034:a<=1e7?.003:.0027)),fee=a=>comm(a)+a*.00015+25;
+const comm=a=>Math.max(10,a*(a<=5e4?.0036:a<=5e5?.0033:a<=2e6?.0031:a<=1e7?.0027:.0024)),fee=a=>comm(a)+a*.00015+25;
 const pxOf=s=>{const d=DB[s];return s===sym&&rp!=null?d[rp-1].close:d[d.length-1].close},dtOf=()=>{const d=DB[sym];return d[(rp==null?d.length:rp)-1].time};
 function trade(side,pq,ppx){if(sym==='NEPSE'){msg('The index cannot be traded');return}const q=pq||Math.floor(qty);if(!(q>0))return;const px=ppx||pxOf(sym),a=q*px,f=fee(a),t=dtOf(),p=acct.pos[sym];
  if(side==='B'){if(a+f>acct.cash){msg('Not enough cash');return}acct.cash-=a+f;const oq=p?p.q:0,ow=p?p.w:0;acct.pos[sym]={q:oq+q,w:(oq*ow+a+f)/(oq+q),t:p?p.t:t};acct.hist.unshift(`${t} BUY ${sym} ${q} @ ${fp(px)}`)}
@@ -249,13 +249,13 @@ async function syncRealPrices(s=sym,silent=false){
   const txt=await r.text(),rows=txt.trim().split(/\r?\n/);
   const h=rows[0].split(',').map(x=>x.trim().toLowerCase());
   const di=h.findIndex(x=>x.includes('date')),oi=h.findIndex(x=>x==='open'||x.includes('open_price')),hi=h.findIndex(x=>x.includes('high')),li=h.findIndex(x=>x.includes('low')),ci=h.findIndex(x=>x.includes('close')),vi=h.findIndex(x=>x.includes('quantity')||x.includes('vol'));
-  const bars=[];
+  const byDate=new Map();
   for(const line of rows.slice(1)){
    const c=line.split(',').map(x=>x.trim().replace(/"/g,''));
-   const t=(c[di]||'').slice(0,10),cl=+c[ci],hiV=+c[hi],loV=+c[li],op=oi>=0&&isFinite(+c[oi])?+c[oi]:cl,v=vi>=0?+c[vi]||0:0;
-   if(/^\d{4}-\d\d-\d\d$/.test(t)&&cl>0&&hiV>0&&loV>0)bars.push({time:t,open:op,high:Math.max(hiV,op,cl),low:Math.min(loV,op,cl),close:cl,volume:v});
+   const t=(c[di]||'').slice(0,10),cl=+c[ci],hiV=+c[hi],loV=+c[li],opRaw=oi>=0?c[oi]:'',op=opRaw!==''&&+opRaw>0?+opRaw:cl,v=vi>=0?+String(c[vi]||'').replace(/,/g,'')||0:0;
+   if(/^\d{4}-\d\d-\d\d$/.test(t)&&cl>0&&hiV>0&&loV>0&&hiV>=loV)byDate.set(t,{time:t,open:op,high:Math.max(hiV,op,cl),low:Math.min(loV,op,cl),close:cl,volume:v});
   }
-  bars.sort((a,b)=>a.time<b.time?-1:1);
+  const bars=[...byDate.values()].sort((a,b)=>a.time<b.time?-1:1);
   if(bars.length<2)throw Error('Not enough rows for '+s);
   DB[s]=bars;_loadedOhlcv.add(s);
   try{const lv=JSON.parse(localStorage.getItem('nepse_live')||'{}');lv[s]=bars.slice(-400);localStorage.setItem('nepse_live',JSON.stringify(lv))}catch(e){}

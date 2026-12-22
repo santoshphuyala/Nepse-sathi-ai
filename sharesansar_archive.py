@@ -65,7 +65,7 @@ def parse_csv(text: str) -> list[dict[str, Any]]:
         }.items()}
         if any(values[k] is None for k in ("open", "high", "low", "close", "ltp", "volume", "previousClose", "turnover", "transactions")):
             continue
-        if values["close"] <= 0 or values["open"] <= 0 or values["high"] < values["low"] or values["volume"] < 0 or values["turnover"] < 0 or values["transactions"] < 0:
+        if values["close"] <= 0 or values["open"] <= 0 or values["high"] <= 0 or values["low"] <= 0 or values["ltp"] <= 0 or values["previousClose"] <= 0 or values["high"] < values["low"] or values["volume"] < 0 or values["turnover"] < 0 or values["transactions"] < 0:
             continue
         rows.append({"symbol": symbol, **values})
         if len(rows) > MAX_ROWS:

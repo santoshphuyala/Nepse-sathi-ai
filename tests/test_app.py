@@ -43,6 +43,7 @@ def test_analysis_and_history():
     assert info['rsi'] == 100
     assert info['stop'] < info['price'] < info['target']
     assert len(history) == 70
+    assert history[0]['d'] == '2025-01-01'
     assert history[0]['s'] is None
     assert history[-1]['s'] == pytest.approx(159.5)
 
@@ -58,6 +59,7 @@ def test_load_validates_filters_and_deduplicates():
     assert len(snap['history']['NABIL']) == 69
     assert snap['date'] == '2025-03-11'
     assert snap['stocks']['NABIL']['as_of'] == '2025-03-11'
+    assert snap['history']['NABIL'][-1]['d'] == '2025-03-11'
 
 
 def test_no_valid_data_does_not_replace_snapshot():
@@ -200,6 +202,8 @@ def test_ai_market_brief_uses_public_aggregate_market_data(monkeypatch):
         'text': 'Breadth was positive.', 'date': '2025-03-11'}
     prompt = sent['json']['messages'][0]['content']
     assert 'advancers' in prompt and 'top_gainers' in prompt
+    assert "'top_gainers': [{'symbol': 'NABIL', 'change_pct': 3.5}]" in prompt
+    assert "'top_losers': [{'symbol': 'EBL', 'change_pct': -1.0}]" in prompt
     assert 'personal' not in prompt.lower()
     assert 'unadjusted' in prompt
     assert client.post('/api/ai/market?lang=fr', headers=headers).status_code == 422

@@ -10,7 +10,7 @@ async function fundamentals(sym){
  }
  const reports=FIN.find(x=>x.symbol===sym)?.reports;
  if(!Array.isArray(reports))return null;
- const quarter=r=>String(r.fy||'')+({First:1,Second:2,Third:3,Fourth:4}[(r.quarter||'').split(' ')[0]]||5);
+ const quarter=r=>String(r.fy||'')+({First:1,Second:2,Third:3,Fourth:4}[(r.quarter||'').split(' ')[0]]||0);
  return reports.slice().sort((a,b)=>quarter(b).localeCompare(quarter(a)))[0]||null;
 }
 function cleanHoldings(a){

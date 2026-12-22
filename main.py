@@ -85,7 +85,7 @@ def analyse(df):
     if vol > 1.3: add(10 if mom > 0 else -10, f"Volume {vol:.1f}x normal", f"कारोबार सामान्यको {vol:.1f} गुणा")
     score = round(float(score))
     tail = df.tail(120)
-    history = [{"d": str(r.published_date), "c": r.close, "s": None if pd.isna(a) else round(a, 1), "l": None if pd.isna(b) else round(b, 1)}
+    history = [{"d": str(r.published_date)[:10], "c": r.close, "s": None if pd.isna(a) else round(a, 1), "l": None if pd.isna(b) else round(b, 1)}
                for r, a, b in zip(tail.itertuples(), s20.tail(120), s50.tail(120))]
     return {"price": float(price), "change": round(float((price/c.iloc[-2]-1)*100), 2), "rsi": round(float(rsi)),
             "score": score, "signal": "BUY" if score >= 40 else "SELL" if score <= -30 else "HOLD",
@@ -324,8 +324,8 @@ def ai_market(request: Request, lang: str = "en"):
         "unchanged": sum(s.get("change", 0) == 0 for s in stocks),
         "buy_signals": sum(s.get("signal") == "BUY" for s in stocks),
         "sell_signals": sum(s.get("signal") == "SELL" for s in stocks),
-        "top_gainers": [{"symbol": s["symbol"], "change_pct": s["change"]} for s in reversed(movers[-5:])],
-        "top_losers": [{"symbol": s["symbol"], "change_pct": s["change"]} for s in movers[:5]],
+        "top_gainers": [{"symbol": s["symbol"], "change_pct": s["change"]} for s in reversed([s for s in movers if s.get("change", 0) > 0][-5:])],
+        "top_losers": [{"symbol": s["symbol"], "change_pct": s["change"]} for s in [s for s in movers if s.get("change", 0) < 0][:5]],
         "sectors": sectors,
     }
     prompt = (f"Write a concise NEPSE market brief in {'Nepali' if lang == 'ne' else 'simple English'}, up to 180 words. "

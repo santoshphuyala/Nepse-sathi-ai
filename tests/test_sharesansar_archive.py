@@ -9,6 +9,7 @@ import sharesansar_archive as archive
 CSV = '''Symbol,Conf.,Open,High,Low,Close,LTP,Close - LTP,Close - LTP %,VWAP,Vol,Prev. Close,Turnover,Trans.,Diff,Range,Diff %,Range %,VWAP %,120 Days,180 Days,52 Weeks High,52 Weeks Low
 NABIL,30.00,500.00,510.00,495.00,505.00,505.00,0.00,0.00,503.00,"1,234.00",500.00,"6,170,000.00",45,5.00,15.00,1.00,3.00,0.40,510.00,520.00,600.00,400.00
 BAD,30.00,0,10,2,5,5,0,0,5,0,5,0,0,0,8,0,0,0,0,0,10,1
+ZEROLTP,30.00,500,510,495,505,0,0,0,503,100,500,50000,10,5,15,1,3,0.4,510,520,600,400
 '''
 
 

@@ -35,12 +35,15 @@ _runtime: Any = None
 _module: Any = None
 
 
+_runtime_lock = threading.Lock()
+
 def _token_parser():
     global _runtime, _module
-    if _runtime is None:
-        _runtime = pywasm.core.Runtime()
-        _module = _runtime.instance_from_file(str(WASM_PATH))
-    return _runtime, _module
+    with _runtime_lock:
+        if _runtime is None:
+            _runtime = pywasm.core.Runtime()
+            _module = _runtime.instance_from_file(str(WASM_PATH))
+        return _runtime, _module
 
 
 def _decode_tokens(payload: dict[str, Any]) -> str:
@@ -126,9 +129,11 @@ def get_public_snapshot(force_refresh: bool = False) -> dict[str, Any]:
             log.warning("Direct NEPSE website API request failed: %s", exc)
             with _lock:
                 if _cached is not None:
-                    _cached = {**_cached, "stale": True, "warning": "Refresh failed; showing last successful snapshot."}
-                    _cached_at = time.monotonic()
-                    return {**_cached, "cached": True}
+                    # Mark stale WITHOUT extending the freshness window: the next
+                    # caller retries the upstream instead of being served stale
+                    # data as if it were fresh for another minute.
+                    return {**_cached, "stale": True, "cached": True,
+                            "warning": "Refresh failed; showing last successful snapshot."}
             raise RuntimeError("NEPSE public website data is temporarily unavailable") from exc
         with _lock:
             _cached, _cached_at = snapshot, time.monotonic()

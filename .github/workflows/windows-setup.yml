@@ -2,9 +2,9 @@ name: Windows setup
 on:
   workflow_dispatch:
   push:
-    paths: ['desktop/**', 'nepse-sathi-mobile.html', '.github/workflows/windows-setup.yml']
+    paths: ['desktop/**', 'nepse-sathi-mobile.html', 'static/charts.html', 'static/technical-analysis.html', 'scripts/sync-standalone.cjs', '.github/workflows/windows-setup.yml']
   pull_request:
-    paths: ['desktop/**', 'nepse-sathi-mobile.html', '.github/workflows/windows-setup.yml']
+    paths: ['desktop/**', 'nepse-sathi-mobile.html', 'static/charts.html', 'static/technical-analysis.html', 'scripts/sync-standalone.cjs', '.github/workflows/windows-setup.yml']
 concurrency:
   group: windows-setup-${{ github.ref }}
   # Never cancel a manually dispatched installer build.
@@ -25,11 +25,18 @@ jobs:
       - name: Install desktop dependencies
         working-directory: desktop
         run: npm ci
-      - name: Prepare app and test native backup
+      - name: Prepare app
+        working-directory: desktop
+        run: npm run prepare:app
+      - name: Test native backup
         working-directory: desktop
         run: |
-          npm run prepare:app
-          npm run test:rust
+          npm run test:rust 2>&1 | Tee-Object -FilePath "$env:RUNNER_TEMP\cargo-test.log"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Surface cargo errors as annotations
+        if: failure()
+        run: |
+          if (Test-Path "$env:RUNNER_TEMP\cargo-test.log") { Get-Content "$env:RUNNER_TEMP\cargo-test.log" | Select-String -Pattern '^(error|test result|failures:|thread .* panicked)' | Select-Object -First 40 | ForEach-Object { echo "::error::$($_.Line)" } }
       - name: Build Tauri Windows setup
         working-directory: desktop
         run: npm run build:win

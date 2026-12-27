@@ -42,11 +42,11 @@ aside{width:230px;border-left:1px solid var(--b);max-height:calc(58vh + 230px);o
 </header>
 <div id="simwarn" role="alert" hidden></div>
 <div id="ind">
-<label><input type="checkbox" data-i="sma20"> SMA 20</label><label><input type="checkbox" data-i="sma50" checked> SMA 50</label><label><input type="checkbox" data-i="sma200"> SMA 200</label><label><input type="checkbox" data-i="ema21"> EMA 21</label><label><input type="checkbox" data-i="bb"> Bollinger</label><label><input type="checkbox" data-i="cir" checked> ±10% circuit</label>
+<label><input type="checkbox" data-i="sma20"> SMA 20</label><label><input type="checkbox" data-i="sma50" checked> SMA 50</label><label><input type="checkbox" data-i="sma200"> SMA 200</label><label><input type="checkbox" data-i="ema21"> EMA 21</label><label><input type="checkbox" data-i="bb"> Bollinger</label><label><input type="checkbox" data-i="cir" checked> ±10% circuit</label><label><input type="checkbox" data-i="piv" checked> Pivot levels</label><label><input type="checkbox" data-i="adj" title="Approximate: back-scales bars before overnight gaps of 12%+ (assumed bonus/rights). Verify with notices."> Adjusted (approx)</label><input id="cmp" placeholder="Compare symbol" size="11" style="background:var(--p);color:var(--t);border:1px solid var(--b);border-radius:6px;padding:4px 8px"><button id="cmp-go" title="Relative-strength comparison, both normalised to 100">Compare</button>
 </div>
 <div id="st"></div>
 <div id="sig"></div>
-<main><section id="charts"><div id="main"><div id="leg"></div></div>
+<main><section id="charts"><div id="main"><div id="leg"></div><div id="piv" style="font-size:11px;color:var(--m);padding:1px 6px 4px"></div></div>
 <div id="subbar"><select id="sm"><option value="rsi">RSI (14)</option><option value="macd">MACD (12,26,9)</option></select></div><div id="sub"></div><div id="tr"></div><div id="pf" hidden style="padding:8px 10px;border-top:1px solid var(--b);overflow-x:auto"></div></section>
 <aside><div id="dp"></div><div style="padding:6px 10px;border-bottom:1px solid var(--b)"><input id="ws" placeholder="Search symbol..." style="width:100%;background:var(--p);color:var(--t);border:1px solid var(--b);border-radius:6px;padding:4px 8px"></div><div id="wl"></div></aside></main>
 <footer>Demo prices are simulated for layout and practice only, and are marked “demo” in the list with signals and paper trading disabled until real data loads. Use Import CSV (columns: date, open, high, low, close, volume) from your broker, NEPSE or a data site for real prices. Trading week is Sunday to Thursday; weeks start on Sunday. BS dates use the shared 2000–2199 calendar when available. Paper trading is disabled on simulated prices; on real bars it uses the broker-agnostic slab and 7.5%/5% CGT by holding period — fees there may differ from your broker and from the main app’s paper account: check against your broker. Live data maps the NepseAPI fields closing_price, max_price, min_price, previous_closing and traded_shares, and saves one bar per day in this browser. Order depth is simulated, because neither NepseAPI nor the old NEPSE page provides it. Limit, stop and stop-limit orders are checked against each new bar in Replay. Not investment advice. &nbsp;·&nbsp; © 2026 Created and developed by Santos Phuyal.</footer>
@@ -94,6 +94,11 @@ function agg(d,tf){if(tf==='D')return d;const m=new Map();for(const x of d){cons
  const e=m.get(k);if(!e)m.set(k,{...x});else{e.high=Math.max(e.high,x.high);e.low=Math.min(e.low,x.low);e.close=x.close;e.volume+=x.volume}}return[...m.values()]}
 const sma=(c,n)=>{let s=0;return c.map((v,i)=>{s+=v;if(i>=n)s-=c[i-n];return i>=n-1?s/n:null})};
 const ema=(c,n)=>{const k=2/(n+1);let e;return c.map((v,i)=>{e=i?v*k+e*(1-k):v;return i>=n-1?e:null})};
+function calcPivots(b){const p=(b.high+b.low+b.close)/3,r=b.high-b.low;return{p:rd(p),r1:rd(2*p-b.low),r2:rd(p+r),s1:rd(2*p-b.high),s2:rd(p-r)}}
+// Approximate adjustment: treat overnight gaps >=12% (beyond the 10% circuit)
+// as bonus/rights/split events and back-scale earlier bars by open/prev-close.
+// Verify with official notices before relying on adjusted levels.
+function adjustBars(bars){const n=bars.length;if(n<2)return bars;const f=new Array(n).fill(1);let cum=1;for(let i=n-1;i>=1;i--){f[i]=cum;const pc=bars[i-1].close,op=bars[i].open;if(pc>0&&op>0&&Math.abs(op/pc-1)>=0.12)cum*=op/pc}f[0]=cum;return bars.map((b,i)=>({time:b.time,open:rd(b.open*f[i]),high:rd(b.high*f[i]),low:rd(b.low*f[i]),close:rd(b.close*f[i]),volume:Math.round(b.volume/Math.max(f[i],1e-9))}))}
 function bb(c,n=20){const m=sma(c,n);return m.map((v,i)=>{if(v==null)return null;let s=0;for(let j=i-n+1;j<=i;j++)s+=(c[j]-v)**2;const sd=Math.sqrt(s/n);return[v+2*sd,v,v-2*sd]})}
 function rsi(c,n=14){const o=c.map(()=>null);let g=0,l=0;for(let i=1;i<c.length;i++){const ch=c[i]-c[i-1],G=Math.max(ch,0),L=Math.max(-ch,0);
  if(i<=n){g+=G/n;l+=L/n}else{g=(g*(n-1)+G)/n;l=(l*(n-1)+L)/n}if(i>=n)o[i]=l?100-100/(1+g/l):100}return o}
@@ -115,9 +120,10 @@ function updateSimWarn(){
  const el=$('#simwarn');if(!el)return;const real=isReal(sym);el.hidden=real;
  if(!real)el.textContent='⚠️ Simulated (demo) data for '+sym+' — this chart is generated for practice and design, and its prices, changes and volumes MAY DIFFER from real NEPSE figures. Do not trade on these numbers. Use “⟳ Sync real prices” or Import CSV/JSON for real data; signals and paper trading stay disabled while simulated data is shown.';
 }
+let cmpSym='';
 function render(){
  updateSimWarn();
- const d=agg(rp==null?DB[sym]:DB[sym].slice(0,rp),tf);cur=d;const T=d.map(x=>x.time),C=d.map(x=>x.close),up=css('--up'),dn=css('--dn');
+ let _src=rp==null?DB[sym]:DB[sym].slice(0,rp);if($('[data-i=adj]')?.checked)_src=adjustBars(_src);const d=agg(_src,tf);cur=d;const T=d.map(x=>x.time),C=d.map(x=>x.close),up=css('--up'),dn=css('--dn');
  if(cs)chart.removeSeries(cs);
  if(ct==='c'||ct==='b'){cs=ct==='c'?chart.addCandlestickSeries({upColor:up,downColor:dn,borderVisible:false,wickUpColor:up,wickDownColor:dn}):chart.addBarSeries({upColor:up,downColor:dn});cs.setData(d)}
  else{cs=ct==='l'?chart.addLineSeries({color:css('--ac'),lineWidth:2}):chart.addAreaSeries({lineColor:css('--ac'),topColor:css('--ac')+'55',bottomColor:css('--ac')+'05'});cs.setData(d.map(x=>({time:x.time,value:x.close})))}
@@ -125,8 +131,10 @@ function render(){
  ovl.forEach(s=>chart.removeSeries(s));ovl=[];const on=k=>$('[data-i='+k+']').checked;
  if(on('sma20'))ovl.push(line(chart,T,sma(C,20),'#f5a623'));if(on('sma50'))ovl.push(line(chart,T,sma(C,50),'#2962ff'));if(on('sma200'))ovl.push(line(chart,T,sma(C,200),'#b04bd1',2));if(on('ema21'))ovl.push(line(chart,T,ema(C,21),'#00bcd4'));
  if(on('bb')){const b=bb(C);[0,1,2].forEach(j=>ovl.push(line(chart,T,b.map(v=>v&&v[j]),j==1?'#ff980088':'#78909c')))}
+ if(cmpSym&&DB[cmpSym]&&cmpSym!==sym){let cb=DB[cmpSym];if($('[data-i=adj]')?.checked)cb=adjustBars(cb);const mp=new Map(agg(cb,tf).map(x=>[x.time,x.close]));const idx=d.findIndex(x=>mp.has(x.time));if(idx>=0){const bs=d[idx].close,bc=mp.get(d[idx].time);if(bs>0&&bc>0){const sd=d.slice(idx).filter(x=>mp.has(x.time)).map(x=>({time:x.time,value:rd(100*mp.get(x.time)/bc,2)}));const ss=chart.addLineSeries({priceScaleId:'cmp',color:'#ff9800',lineWidth:2,priceLineVisible:false,lastValueVisible:true,title:cmpSym+' (=100)'});ss.setData(sd);ovl.push(ss);chart.priceScale('cmp').applyOptions({visible:false});const pe2=$('#piv');if(pe2&&sd.length){const lv=sd[sd.length-1].value,rch=(lv/100-1)*100;pe2.textContent+=` · RS ${cmpSym} vs ${sym} from ${d[idx].time}: ${rch>=0?'+':''}${rch.toFixed(1)}%`}}}}
  cl.forEach(l=>cs.removePriceLine(l));cl=[];hlLines=[];
  if(on('cir')&&sym!=='NEPSE'&&d.length){const l=C[C.length-1];cl.push(cs.createPriceLine({price:rd(l*1.1),color:up,lineStyle:2,lineWidth:1,title:'Upper circuit'}),cs.createPriceLine({price:rd(l*.9),color:dn,lineStyle:2,lineWidth:1,title:'Lower circuit'}))}
+ {const pe=$('#piv');if(on('piv')&&d.length>=2){const pv=calcPivots(d[d.length-2]);[['R2',pv.r2,'#2e7d32'],['R1',pv.r1,'#43a047'],['P',pv.p,'#9e9e9e'],['S1',pv.s1,'#e53935'],['S2',pv.s2,'#c62828']].forEach(([t,v,col])=>cl.push(cs.createPriceLine({price:rd(v),color:col,lineWidth:1,title:t})));if(pe)pe.textContent=`Pivots from previous ${tf} bar (${d[d.length-2].time}): S2 ${fp(pv.s2)} · S1 ${fp(pv.s1)} · P ${fp(pv.p)} · R1 ${fp(pv.r1)} · R2 ${fp(pv.r2)}`}else if(pe)pe.textContent=''}
  hls.forEach(p=>hlLines.push(cs.createPriceLine({price:p,color:'#ff9800',lineWidth:1,title:fp(p)})));
  dls.forEach(s=>chart.removeSeries(s));dls=[];
  for(const x of drw){if(x.k==='T'){const[a,b]=[x.a,x.b].sort((u,v)=>u[0]<v[0]?-1:1);if(a[0]===b[0])continue;const s=chart.addLineSeries({color:'#ff9800',lineWidth:2,priceLineVisible:false,lastValueVisible:false,crosshairMarkerVisible:false});s.setData([{time:a[0],value:a[1]},{time:b[0],value:b[1]}]);dls.push(s)}
@@ -186,6 +194,7 @@ async function loadServerOhlcv(s){if(_loadedOhlcv.has(s)||s==='NEPSE')return;try
 async function initServerMarket(){try{const j=await fetchJSON('/api/market',{maxBytes:16*1024*1024});if(!Array.isArray(j.stocks)||!j.stocks.length)return;
  for(const st of j.stocks){const s=String(st.symbol||'').toUpperCase();if(!/^[A-Z0-9]{1,20}$/.test(s)||!(+st.price>0))continue;if(!SYMS[s])SYMS[s]=[String(st.sector||'NEPSE'),+st.price];if(!DB[s])DB[s]=[{time:st.as_of||j.date,open:+st.price,high:+st.price,low:+st.price,close:+st.price,volume:0}]}
  wl();loadServerOhlcv(sym)}catch(e){}}
+$('#cmp-go').onclick=async()=>{const t2=($('#cmp').value||'').trim().toUpperCase();if(!/^[A-Z0-9]{1,20}$/.test(t2))return;if(cmpSym===t2){cmpSym='';render();return}if(!DB[t2]){try{const j=await fetchJSON('/api/ohlcv/'+encodeURIComponent(t2),{maxBytes:16*1024*1024});const bars=sanitizeBars(j.bars);if(bars.length<2){msg('No data available for '+t2);return}DB[t2]=bars;PROV[t2]='server OHLCV'}catch(e){msg('No data available for '+t2);return}}cmpSym=t2;render()};
 function pick(s){sym=s;hls=[];drw=[];pend=null;rp=null;clearInterval(rt);rt=0;$('#rpc').hidden=1;$('#rp').classList.remove('on');wl();render();if(!_loadedOhlcv.has(s)&&s!=='NEPSE')syncRealPrices(s,true)}
 $('#ws').oninput=wl;
 $('#wl').onclick=e=>{const w=e.target.closest('.w');if(w)pick(w.dataset.s)};

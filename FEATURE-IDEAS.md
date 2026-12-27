@@ -73,3 +73,35 @@ backtest, daily price history, Excel/JSON backups, BS/AD calendar, notices
 - **Bigger bets (needs care/labels):** B7 approximate adjusted prices, B5 fundamentals-history screener, A-block backtest v2 with costs and more strategy templates.
 
 Tell me which items to build (or a combination), and I'll implement them one at a time with tests, per the project guidelines.
+
+---
+
+## Implementation status (2026-12-27)
+
+All items above have been implemented using existing data only (daily OHLCV,
+turnover, yonepse notices/fundamentals, user ledger):
+
+- **Server/mobile data**: per-stock `open/high/low`, volume, amount,
+  `turnover20`, `vol_ratio`, `gap_pct`, `circuit_streak`, `locked`, `ma50`,
+  20/52-week ranges, `weekly_trend` (main.py `_market_extras` + mobile parity).
+- **A1–A5** dashboard Market pulse (breadth, circuits, turnover leaders,
+  gainers/losers, gap movers) and Screener presets on the Overview tab.
+- **A6** 63-session relative-strength line in the stock dialog + normalized
+  Compare series on the charts page. **A7** weekly-trend badge (▲W/▼W).
+  **A8** pivot price lines + legend on charts (classic pivots already on TA).
+- **A9** one-tap 🔔 alerts from pulse rows; clear-triggered-history button.
+  **A10** T+2 settlement date (Sun–Thu trading days) in the alerts panel.
+  **A11** recent notices for the dialog symbol.
+- **B1** holdings corporate-action inbox on Portfolio. **B2** dividend/bonus
+  calendar in Notices. **B3** portfolio health summary. **B4** FIFO
+  BS-fiscal-year tax planner in the ledger (per-lot 5% >1y / 7.5% ≤1y CGT).
+- **B5** dialog EPS history (latest 4 quarters) + sector median P/E from the
+  existing fundamentals feed. **B6/B8** SIP simulator with goal tracker.
+  **B7** approximate adjusted-price toggle on charts + technical analysis
+  (overnight gaps ≥12% treated as corporate actions — verify with notices).
+- **Part C** techniques added to the in-app glossary.
+
+Tests: `tests/test_features.js` (pure helpers, dashboard flows in both
+builds, charts pivot/adjust math) and a server extras test in
+`tests/test_app.py`.
+

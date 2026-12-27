@@ -130,6 +130,7 @@ const autoBackup=(()=>{
  }
  async function restoreSnapshot(snapshot){
   if(!snapshot||snapshot.format!=='nepse-sathi-full-snapshot'||snapshot.version!==1||!Array.isArray(snapshot.nodes)||!Array.isArray(snapshot.indexedDB)||!snapshot.localStorage||typeof snapshot.localStorage!=='object')throw Error(tr('Invalid full backup.','अमान्य पूर्ण ब्याकअप।'));
+  if(snapshot.nodes.length>500000||snapshot.indexedDB.length>64)throw Error(tr('Backup graph too large.','ब्याकअप धेरै ठूलो छ।'));
   const OMIT=Symbol('omitted'),nodes=snapshot.nodes,objects=new Array(nodes.length),done=new Set();
   const bytes=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
   function dec(v){
@@ -144,10 +145,10 @@ const autoBackup=(()=>{
    if(n.type==='file')return objects[id]=new File([bytes(n.data)],n.name,{type:n.mime,lastModified:n.lastModified});
    if(n.type==='regexp')return objects[id]=new RegExp(n.source,n.flags);
    if(n.type==='binary'){const b=bytes(n.data);if(n.kind==='ArrayBuffer')return objects[id]=b.buffer;const allowed={Uint8Array,Uint8ClampedArray,Int8Array,Uint16Array,Int16Array,Uint32Array,Int32Array,Float32Array,Float64Array,BigInt64Array,BigUint64Array,DataView};const C=allowed[n.kind];if(!C)throw Error('Unsupported binary type');return objects[id]=new C(b.buffer)}
-   if(n.type==='array'){const a=[];objects[id]=a;for(const x of n.items)a.push(dec(x));return a}
-   if(n.type==='object'){const o=Object.create(null);objects[id]=o;for(const [k,x] of n.entries)o[k]=dec(x);return o}
-   if(n.type==='map'){const m=new Map();objects[id]=m;for(const [k,x] of n.entries)m.set(dec(k),dec(x));return m}
-   if(n.type==='set'){const set=new Set();objects[id]=set;for(const x of n.values)set.add(dec(x));return set}
+   if(n.type==='array'){if(!Array.isArray(n.items)||n.items.length>100000)throw Error('Invalid backup array');const a=[];objects[id]=a;for(const x of n.items)a.push(dec(x));return a}
+   if(n.type==='object'){if(!Array.isArray(n.entries)||n.entries.length>10000)throw Error('Invalid backup object');const o=Object.create(null);objects[id]=o;for(const [k,x] of n.entries)o[k]=dec(x);return o}
+   if(n.type==='map'){if(!Array.isArray(n.entries)||n.entries.length>100000)throw Error('Invalid backup map');const m=new Map();objects[id]=m;for(const [k,x] of n.entries)m.set(dec(k),dec(x));return m}
+   if(n.type==='set'){if(!Array.isArray(n.values)||n.values.length>100000)throw Error('Invalid backup set');const set=new Set();objects[id]=set;for(const x of n.values)set.add(dec(x));return set}
    throw Error('Unsupported backup node');
   }
   function containsOmitted(v,seen=new Set()){
@@ -159,9 +160,18 @@ const autoBackup=(()=>{
   const local=Object.create(null);for(const [k,v] of Object.entries(snapshot.localStorage)){const value=dec(v);if(value!==OMIT&&typeof value!=='string')throw Error('Invalid local storage value');local[k]=value}
   const databases=snapshot.indexedDB.map(d=>{
    if(typeof d.name!=='string'||d.name===DB||!Number.isInteger(d.version)||d.version<1||!Array.isArray(d.stores))throw Error('Invalid database definition');
-   return {...d,stores:d.stores.map(s=>{if(typeof s.name!=='string'||!Array.isArray(s.rows)||!Array.isArray(s.indexes))throw Error('Invalid object store');return {...s,rows:s.rows.map(([k,v])=>[dec(k),dec(v)])}})};
+   return {...d,stores:d.stores.map(s=>{if(typeof s.name!=='string'||!Array.isArray(s.rows)||!Array.isArray(s.indexes)||s.rows.length>250000||s.indexes.length>64)throw Error('Invalid object store');return {...s,keyPath:s.keyPath??null,indexes:s.indexes.slice(0,64).map(ix=>({name:String(ix?.name||''),keyPath:ix&&'keyPath' in ix?ix.keyPath:null,unique:!!ix?.unique,multiEntry:!!ix?.multiEntry})),rows:s.rows.map(([k,v])=>[dec(k),dec(v)])}})};
   });
-  if(!confirm(tr('Restore this full backup? Matching IndexedDB databases will be replaced. Other tabs may need to close. Restore is not transactional; export a current backup first.','यो पूर्ण ब्याकअप फर्काउने? मिल्ने IndexedDB बदलिनेछ। अन्य ट्याब बन्द गर्नुहोस्। पहिले हालको ब्याकअप राख्नुहोस्।')+(snapshot.omitted?tr(' Some large items were omitted and will not be restored.',' केही ठूला वस्तु ब्याकअपमा छैनन्।'):'')))return;
+  if(!confirm(tr('Restore this full backup? Matching IndexedDB databases will be replaced. Other tabs may need to close. A safety backup of the current data will be downloaded first.','यो पूर्ण ब्याकअप फर्काउने? मिल्ने IndexedDB बदलिनेछ। अन्य ट्याब बन्द गर्नुहोस्। पहिले हालको डाटाको सुरक्षात्मक ब्याकअप डाउनलोड हुनेछ।')+(snapshot.omitted?tr(' Some large items were omitted and will not be restored.',' केही ठूला वस्तु ब्याकअपमा छैनन्।'):'')))return;
+  // Safety net: a restore deletes each target database before rewriting it, so
+  // capture the current state first and hand it to the user as a downloadable backup.
+  try{
+   const safety=await makeSnapshot(true);
+   const payload=JSON.stringify({app:'nepse-sathi',version:3,createdAt:new Date().toISOString(),snapshot:safety});
+   if(window.NepseAndroid)window.NepseAndroid.saveBackup(payload);
+   else if(window.NepseDesktop?.saveBackupFile)await window.NepseDesktop.saveBackupFile(`nepse-sathi-safety-${new Date().toISOString().replace(/[-:.]/g,'')}.json`,payload);
+   else{const url=URL.createObjectURL(new Blob([payload],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download=`nepse-sathi-safety-${new Date().toISOString().replace(/[-:.]/g,'')}.json`;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}
+  }catch(e){if(!confirm(tr('Safety backup failed. Restore anyway?','सुरक्षा ब्याकअप भएन। फेरि पनि फर्काउने?')))return}
   for(const d of databases){
    await new Promise((resolve,reject)=>{const r=indexedDB.deleteDatabase(d.name);r.onsuccess=resolve;r.onerror=()=>reject(r.error);r.onblocked=()=>reject(Error('Close other tabs before restoring '+d.name))});
    const database=await new Promise((resolve,reject)=>{const r=indexedDB.open(d.name,d.version);r.onupgradeneeded=()=>{for(const s of d.stores){const options={autoIncrement:!!s.autoIncrement};if(s.keyPath!==null)options.keyPath=s.keyPath;const store=r.result.createObjectStore(s.name,options);for(const i of s.indexes)store.createIndex(i.name,i.keyPath,{unique:!!i.unique,multiEntry:!!i.multiEntry})}};r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);r.onblocked=()=>reject(Error('Close other tabs before restoring '+d.name))});

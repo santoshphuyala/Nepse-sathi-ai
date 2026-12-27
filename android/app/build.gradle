@@ -6,7 +6,7 @@ android {
     defaultConfig {
         applicationId 'com.nepsesathi.debug'
         minSdk 26
-        targetSdk 34
+        targetSdk 35
         versionCode 1
         versionName '1.0.0'
     }
@@ -29,7 +29,10 @@ android {
         debug { versionNameSuffix '-debug' }
         release {
             if (releaseSigningConfigured) signingConfig signingConfigs.release
-            minifyEnabled false
+            // Release builds are minified + obfuscated with resources shrunk.
+            minifyEnabled true
+            shrinkResources true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
         }
     }
 }

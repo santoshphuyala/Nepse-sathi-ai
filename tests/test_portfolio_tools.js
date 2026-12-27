@@ -6,7 +6,7 @@ const ctx=vm.createContext({
  console,URL,Blob,setTimeout,Date,Number,Map,JSON,Array,String,
  get:k=>state[k]||[],put:(k,v)=>state[k]=v,T:e=>e,confirm:()=>true,ne:false,calendarMode:'ad',
  watchSymbols:()=>state.watchlist,acct:()=>state.paper,localStorage:{setItem(){}},validAlert:x=>x&&x.s==='NABIL',validSale:x=>x&&x.s==='NABIL',ledgerReplay:()=>[],window:{NepseAndroid:{saveBackup:x=>state.exported=JSON.parse(x)}},
- fetch:async()=>({ok:true,json:async()=>[{symbol:'NABIL',reports:[{fy:'2080',quarter:'First',eps:10},{fy:'2081',quarter:'Second',eps:20}]}]}),FEED:'https://example.invalid/'
+ fetch:async()=>{const payload=[{symbol:'NABIL',reports:[{fy:'2080',quarter:'First',eps:10},{fy:'2081',quarter:'Second',eps:20}]}];return {ok:true,headers:{get:()=>null},text:async()=>JSON.stringify(payload),json:async()=>payload}}, AbortController,TextEncoder,clearTimeout,FEED:'https://example.invalid/'
 });
 vm.runInContext(fs.readFileSync('static/portfolio-tools.js','utf8'),ctx);
 (async()=>{

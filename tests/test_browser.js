@@ -3,15 +3,16 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
 const context = vm.createContext({
-  console, Date, Promise,
+  console, Date, Promise, AbortController, TextEncoder, setTimeout, clearTimeout,
   T: (en) => en,
   get: () => [],
   data: [], ne:false, calendarMode:'ad',
   fetch: async (url) => {
-    if (url.includes('dividend/history')) return {ok:true, json:async()=>({symbols:['NABIL'], records:[[0, 10, 0, '', '2025-01-01', '2099-01-05', '2080']]})};
-    if (url.includes('notify/disclosures')) return {ok:true, json:async()=>[{symbol:'NABIL', title:'AGM notice', body:'Book Close Date: 01/05/2099', publishedAt:'2025-01-01'}]};
+    const page = payload => ({ok:true, headers:{get:()=>null}, text:async()=>JSON.stringify(payload), json:async()=>payload});
+    if (url.includes('dividend/history')) return page({symbols:['NABIL'], records:[[0, 10, 0, '', '2025-01-01', '2099-01-05', '2080']]});
+    if (url.includes('notify/disclosures')) return page([{symbol:'NABIL', title:'AGM notice', body:'Book Close Date: 01/05/2099', publishedAt:'2025-01-01'}]);
     if (url.includes('notify/exchange_messages')) throw Error('offline');
-    return {ok:true, json:async()=>[]};
+    return page([]);
   },
 });
 context.window = context;
@@ -41,13 +42,15 @@ vm.runInContext(fs.readFileSync('static/extra.js', 'utf8'), context);
   assert.ok(Math.abs(vm.runInContext("brokerageCharge(500001, 'sewa54')", context) - 1550.0031) < 1e-8);
   assert.equal(vm.runInContext("brokerageCharge(2000000, 'sewa54')", context), 6200);
   assert.ok(Math.abs(vm.runInContext("brokerageCharge(2000001, 'sewa54')", context) - 5400.0027) < 1e-8);
-  assert.equal(vm.runInContext("brokerageCharge(100000000, 'sewa54')", context), 270000);
-  assert.ok(Math.abs(vm.runInContext("brokerageCharge(100000001, 'sewa54')", context) - 240000.0024) < 1e-8);
+  assert.equal(vm.runInContext("brokerageCharge(10000000, 'sewa54')", context), 27000);
+  assert.ok(Math.abs(vm.runInContext("brokerageCharge(10000001, 'sewa54')", context) - 24000.0024) < 1e-8);
   assert.equal(vm.runInContext("brokerageCharge(2500, 'naasa58')", context), 10);
   assert.equal(vm.runInContext("brokerageCharge(2501, 'naasa58')", context), 10);
   assert.equal(vm.runInContext("brokerageCharge(50000, 'naasa58')", context), 180);
   assert.ok(Math.abs(vm.runInContext("brokerageCharge(50001, 'naasa58')", context) - 165.0033) < 1e-8);
-  assert.equal(vm.runInContext("brokerageCharge(100000000, 'naasa58')", context), 240000);
+  assert.equal(vm.runInContext("brokerageCharge(10000000, 'naasa58')", context), 27000);
+  assert.ok(Math.abs(vm.runInContext("brokerageCharge(10000001, 'naasa58')", context) - 24000.0024) < 1e-8);
+  assert.equal(vm.runInContext("fees(0, 'sewa54')", context), 0);
   assert.equal(vm.runInContext("fees(10000, 'custom', .36)", context), 62.5);
   const view = {innerHTML:''};
   context.view = view;

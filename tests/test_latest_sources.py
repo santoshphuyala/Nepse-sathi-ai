@@ -49,10 +49,12 @@ class CacheTests(unittest.TestCase):
 
     def test_failed_refresh_serves_last_good_cache(self):
         good = {"fetchedAt": "2026-12-20T00:00:00+00:00", "sources": [{"id": "ok"}], "available": 1}
-        with patch.object(latest, "_build_latest", side_effect=[good, {"fetchedAt": "x", "sources": [], "available": 0}]), patch.object(latest.time, "monotonic", side_effect=[1, 1, 4000, 4000]):
+        with patch.object(latest, "_build_latest", side_effect=[good, {"fetchedAt": "x", "sources": [], "available": 0}]), patch.object(latest.time, "monotonic", side_effect=[1, 1, 4000, 4000, 4005]):
             self.assertFalse(latest.get_latest_sources()["cached"])
             result = latest.get_latest_sources()
+            follow_up = latest.get_latest_sources()
         self.assertTrue(result["stale"])
+        self.assertTrue(follow_up["stale"])
         self.assertEqual(result["sources"], good["sources"])
 
     def test_force_refresh_bypasses_valid_cache(self):

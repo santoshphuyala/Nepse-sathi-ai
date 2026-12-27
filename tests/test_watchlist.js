@@ -22,6 +22,10 @@ vm.runInContext(code,c);
  assert.match(shared,/NABIL/);
  c.toggleWatch('NABIL');
  assert.equal(state.watchlist.length,0);
+ c.toggleWatch('FUND1'); // digit symbols must survive the watchlist filter
+ assert.equal(state.watchlist.join(','),'FUND1');
+ const kept=c.watchSymbols();
+ assert.equal(kept.join(','),'FUND1');
  assert.equal(renders,1);
  console.log('Watchlist tests passed');
 })().catch(e=>{console.error(e);process.exitCode=1});

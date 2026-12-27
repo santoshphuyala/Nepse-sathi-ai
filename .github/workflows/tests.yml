@@ -66,4 +66,5 @@ jobs:
       - name: Surface cargo errors as annotations
         if: failure()
         run: |
-          grep -E "^(error|test result|failures:|thread .* panicked)" "$RUNNER_TEMP/cargo-test.log" | head -40 | while IFS= read -r line; do echo "::error::$line"; done || true
+          echo "::error::cargo-test.log lines: $(wc -l < "$RUNNER_TEMP/cargo-test.log")"
+          tail -50 "$RUNNER_TEMP/cargo-test.log" | while IFS= read -r line; do echo "::error::$line"; done || true

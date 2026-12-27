@@ -42,7 +42,7 @@ impl BackupStore {
         let mut file=OpenOptions::new().write(true).create_new(true).open(&dest)?;
         if let Err(e)=file.write_all(bytes).and_then(|_|file.sync_all()){drop(file);let _=fs::remove_file(dest);return Err(e)} drop(file);
         let key=folder.to_string_lossy().to_string();let owned=settings.owned.entry(key.clone()).or_default();owned.push(Entry{name:name.into(),hash:digest(bytes)});
-        self.save(&settings)?; // Record ownership before any pruning.
+        if let Err(e)=self.save(&settings){ /* Ownership could not be recorded: remove the file we just created so no unmanaged file lingers. */ let _=fs::remove_file(&dest); return Err(e); } // Record ownership before any pruning.
         let owned=settings.owned.get(&key).cloned().unwrap_or_default();
         let mut json=owned.iter().filter(|x|valid_name(&x.name)&&format_name(&x.name)=="json").count();
         let mut xlsx=owned.iter().filter(|x|valid_name(&x.name)&&format_name(&x.name)=="xlsx").count();

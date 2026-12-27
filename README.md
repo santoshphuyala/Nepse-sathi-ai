@@ -47,7 +47,7 @@ Notices are fetched directly by the browser from [yonepse](https://github.com/Sh
 
 The separate **Broker info** page includes public profile/contact details and official service links for Sewa Securities (#54) and Naasa Securities (#58). It also shows the brokerage commission schedule published on [Sewa Securities’ website](https://sewasecurities.com.np/) and links to Naasa’s official [charges calculator](https://www.naasasecurities.com.np/stock-calculation). The **More → Paper trading** and **More → What-if** tools can apply either broker’s published brokerage bands (or a custom rate) per transaction. The calculator adds the 0.015% SEBON fee and retains the app’s Rs 25 flat DP estimate per transaction; this does not cover every possible fee/tax, and Naasa’s published minimum commission is Rs 10. Verify current rates with the brokers. The app does not log in to broker portals, access account data or store broker credentials.
 
-`nepse-sathi-mobile.html` is a separate standalone browser implementation, not the page served by FastAPI. It fetches individual CSV files directly from GitHub and may be affected by browser CORS and GitHub rate limits. It uses unadjusted prices and does not provide AI commentary. Its separate calculations can differ slightly from the server. Do not rely on either version for actual trading decisions.
+`nepse-sathi-mobile.html` is a separate standalone browser implementation, not the page served by FastAPI. It fetches individual CSV files directly from GitHub and may be affected by browser CORS and GitHub rate limits. It uses unadjusted prices. Its scoring mirrors the server's `analyse()` (including flat/equality cases scoring 0). Server-only features are intentionally unavailable there: the AI tab explains that briefs need the server-backed app, data-settings refresh buttons are disabled with a banner, the dated-archive viewer explains the limitation, and any stray server route call fails with a clear message from the mobile shim rather than a raw error. Do not rely on either version for actual trading decisions. Prices are unadjusted in every build: corporate actions can make long-range comparisons misleading.
 
 ## Tests
 
@@ -130,6 +130,46 @@ Alert rules can be paused, resumed and rearmed. The most recent 500 triggers are
 
 The **More** tab also includes an experimental single-symbol moving-average backtest. It is **not** a test of the app's recommendation signals. It uses available unadjusted closing prices, assumes hypothetical same-close fills, applies a user-entered cost per trade and liquidates at the end. Corporate actions, dividends, slippage, taxes and delisted shares are excluded. Results are not predictive.
 
+## Configuration (environment variables, server)
+
+| Variable | Required | Purpose |
+| --- | --- | --- |
+| `NEPSE_API_TOKEN` | for sync/AI | Shared secret sent as `X-API-Token`. Unset → sync/AI return 503. Failed attempts are throttled per client. |
+| `ANTHROPIC_API_KEY` | for AI | Enables `/api/ai/*`. Unset → AI routes return 503. |
+| `ANTHROPIC_MODEL` | no | Overrides the default `claude-haiku-4-5` model; echoed back in AI responses. |
+| `GITHUB_TOKEN` / `GH_TOKEN` | no | Authenticates upstream commit resolution and the community/archive readers; raises GitHub rate limits. |
+| `NEPSE_DATA_COMMIT` | no | Pin sync to an exact 40-hex upstream commit of `Aabishkar2/nepse-data` instead of resolving the branch head. |
+| `NEPSE_DATA_ZIP_URL` | no | Download the price archive from a custom URL instead of GitHub. |
+| `NEPSE_MAX_SNAPSHOT_SHRINK_FRACTION` | no | Refuse a sync whose symbol count drops below this fraction of the current snapshot (default `0.5`; `0` disables). |
+| `NEPSE_ENABLE_DOCS` | no | Set to `1` to expose `/docs`, `/redoc` and `/openapi.json` (disabled by default). |
+
+Rate limits are per client address and per process: sync 2/min, AI 10/min,
+forced `refresh=true` on proxy routes 6/min, failed-token attempts 10/min.
+Behind multiple workers use a shared limiter. Read endpoints are
+unauthenticated by design — front the server with your own access control if
+you expose it beyond your own machine. See [SECURITY.md](SECURITY.md).
+
+Sync resolves the upstream branch head to an immutable commit SHA (falling
+back to the branch with a log warning), validates the parsed snapshot — a
+data date older than the current one, or a drastic symbol-count drop, is
+refused — and only then replaces the `nepse.zip` cache and the in-memory
+snapshot. The resolved commit and the last sync outcome (`last_sync`) are
+reported by `GET /api/market`. Sync itself is a single synchronous request
+(the archive is ~10 MB); there is no background job queue.
+
+On the charts and technical-analysis pages, built-in demo series are
+**simulated**: they are badged in the symbol list, signals are disabled or
+explicitly marked “SIMULATED”, and paper trading refuses simulated prices.
+Real bars arrive via the server (`/api/ohlcv`), the per-symbol GitHub CSVs,
+your own CSV/JSON import, or the optional NepseAPI URL fetch (https, or
+http on localhost only). Where a source has no usable `open`, the bar falls
+back to that bar's close and `/api/ohlcv` flags it with `open_estimated`.
+
+Canonical sources are `static/index.html`, `static/charts.html`,
+`static/technical-analysis.html` and `static/*.js`; the root HTML files and
+the scripts embedded in `nepse-sathi-mobile.html` are generated mirrors —
+see [CONTRIBUTING.md](CONTRIBUTING.md) before editing them.
+
 ## License
 
-This project is licensed under the MIT License — see [LICENSE](LICENSE). Third-party components remain under their own licenses: ExcelJS (`static/vendor/EXCELJS-LICENSE.txt`), the `nepse-data-api` token-decoding WASM (`static/vendor/nepse/LICENSE`), and the lightweight-charts library bundled by the desktop build.
+This project is licensed under the MIT License — see [LICENSE](LICENSE). Third-party components remain under their own licenses: ExcelJS (`static/vendor/EXCELJS-LICENSE.txt`), the `nepse-data-api` token-decoding WASM (`static/vendor/nepse/LICENSE`), and TradingView Lightweight Charts 4.1.3, vendored identically at `static/lightweight-charts.js` and `desktop/lightweight-charts.js`.

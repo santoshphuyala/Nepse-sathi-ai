@@ -1,9 +1,9 @@
 const FEED='https://raw.githubusercontent.com/Shubhamnpk/yonepse/main/data/';
 let EV=null,kind='div', noticeFrom='', noticeTo='';
-const esc=x=>String(x??'').replace(/[&<>"]/g,c=>'&#'+c.charCodeAt(0)+';');
+const esc=x=>String(x??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const rs=x=>'रु '+Math.round(x).toLocaleString('en-IN');
 async function getEvents(){
- const j=f=>fetch(FEED+f+'.json').then(r=>{if(!r.ok)throw 0;return r.json()});
+ const j=async f=>{const ctl=new AbortController(),timer=setTimeout(()=>ctl.abort(),15000);try{const r=await fetch(FEED+f+'.json',{signal:ctl.signal});if(!r.ok)throw 0;const len=+r.headers.get('content-length');if(len>16*1024*1024)throw 0;const text=await r.text();if(new TextEncoder().encode(text).length>16*1024*1024)throw 0;return JSON.parse(text)}finally{clearTimeout(timer)}};
  const results=await Promise.allSettled(['dividend/history','notify/disclosures','notify/exchange_messages','ipo/upcoming','ipo/old'].map(j));
  if(results.every(x=>x.status==='rejected'))throw Error('All notice feeds failed');
  const [dv,dis,msg,up,old]=results.map((x,i)=>x.status==='fulfilled'?x.value:(i===0?{records:[],symbols:[]}:[]));

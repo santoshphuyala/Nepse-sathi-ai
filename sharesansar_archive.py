@@ -31,7 +31,13 @@ MAX_ROWS = 2_000
 _timeout = 15
 _lock = threading.Lock()
 # Held only while a network fetch runs; cache readers never wait on it.
-_fetch_lock = threading.Lock()
+_fetch_locks_guard = threading.Lock()
+_fetch_locks: dict[str, threading.Lock] = {}
+_fetch_slots = threading.Semaphore(4)  # at most four different dates fetch at once
+
+def _date_lock(date: str) -> threading.Lock:
+    with _fetch_locks_guard:
+        return _fetch_locks.setdefault(date, threading.Lock())
 _cache: dict[str, tuple[float, dict[str, Any]]] = {}
 _SYMBOL = re.compile(r"^[A-Z0-9]{1,20}$")
 
@@ -94,9 +100,12 @@ def get_archive(ad_date: str, force_refresh: bool = False) -> dict[str, Any]:
         seen_entry = _cache.get(cache_key)
         if not force_refresh and seen_entry and now - seen_entry[0] < CACHE_SECONDS:
             return {**seen_entry[1], "cached": True}
-    # Fetch outside _lock so cached reads for other dates are never blocked,
-    # and _fetch_lock coalesces concurrent refreshes into a single request.
-    with _fetch_lock:
+    # Fetch outside _lock so cached reads for other dates are never blocked;
+    # a per-date lock coalesces concurrent refreshes of the same date into
+    # one request while different dates proceed in parallel (bounded by a
+    # semaphore so a burst still cannot fan out without limit).
+    with _date_lock(cache_key):
+     with _fetch_slots:
         with _lock:
             cached = _cache.get(cache_key)
             if cached and ((now - cached[0] < CACHE_SECONDS) if not force_refresh else cached[0] != (seen_entry[0] if seen_entry else None)):

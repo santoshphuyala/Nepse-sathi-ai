@@ -2,9 +2,9 @@ name: Windows setup
 on:
   workflow_dispatch:
   push:
-    paths: ['desktop/**', 'nepse-sathi-mobile.html', '.github/workflows/windows-setup.yml']
+    paths: ['desktop/**', 'nepse-sathi-mobile.html', 'static/charts.html', 'static/technical-analysis.html', 'scripts/sync-standalone.cjs', '.github/workflows/windows-setup.yml']
   pull_request:
-    paths: ['desktop/**', 'nepse-sathi-mobile.html', '.github/workflows/windows-setup.yml']
+    paths: ['desktop/**', 'nepse-sathi-mobile.html', 'static/charts.html', 'static/technical-analysis.html', 'scripts/sync-standalone.cjs', '.github/workflows/windows-setup.yml']
 concurrency:
   group: windows-setup-${{ github.ref }}
   # Never cancel a manually dispatched installer build.
@@ -22,6 +22,8 @@ jobs:
           cache: npm
           cache-dependency-path: desktop/package-lock.json
       - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+        with:
+          toolchain: '1.84.0'
       - name: Install desktop dependencies
         working-directory: desktop
         run: npm ci

@@ -82,7 +82,7 @@ cd android
 # Windows: gradlew.bat assembleDebug
 ```
 
-The debug-signed APK is `android/app/build/outputs/apk/debug/app-debug.apk`. Install it on a test device with `adb install -r app/build/outputs/apk/debug/app-debug.apk` or transfer it to the device and allow installation from that source. Debug keys are not suitable for a production release. The **Android debug APK** GitHub Actions workflow can also build an artifact when run from a pushed branch; it is retained for 14 days. Do not use a debug build for production or enter sensitive account credentials. Upstream GitHub feeds may impose rate limits or be unavailable; there is no guarantee of offline market updates.
+The debug-signed APK is `android/app/build/outputs/apk/debug/app-debug.apk`. Install it on a test device with `adb install -r app/build/outputs/apk/debug/app-debug.apk` or transfer it to the device and allow installation from that source. Debug keys are not suitable for a production release. CI does not build debug APKs. The **Build signed release** GitHub Actions workflow builds a release APK signed with the keystore from GitHub secrets (`ANDROID_KEYSTORE_*`): automatically after merges to `main` that touch `android/**`, `nepse-sathi-mobile.html`, `index.html` or `static/charts.html`, or on demand via the workflow's **Run workflow** button in the Actions tab. The signed artifact (`nepse-sathi-signed-release-apk`) is retained for 90 days and updates an existing signed install in place, preserving app data; a debug build cannot update a signed install. Do not use a debug build for production or enter sensitive account credentials. Upstream GitHub feeds may impose rate limits or be unavailable; there is no guarantee of offline market updates.
 
 ## Optional automatic backups
 

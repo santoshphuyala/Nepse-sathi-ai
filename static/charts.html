@@ -2,7 +2,8 @@
 <html lang="en"><head><meta charset="utf-8"><title>NEPSE Charts</title>
 <meta name="claude:search" content="A TradingView-style technical chart app for the Nepal Stock Exchange (NEPSE). Candlestick, bar, line and area charts with SMA, EMA, Bollinger Bands, RSI, MACD, volume in lakh/crore, ±10% circuit lines, Bikram Sambat dates and CSV import. Similar to TradingView or Investing.com charts.">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<script src="https://cdn.jsdelivr.net/npm/lightweight-charts@4.1.3/dist/lightweight-charts.standalone.production.js"></script>
+<script src="bs-calendar-data.js"></script>
+<script src="/lightweight-charts.js"></script>
 <style>
 :root{--bg:#fff;--p:#f3f4f7;--t:#1c2330;--m:#6b7587;--b:#dde1e8;--up:#0a9b6b;--dn:#d6334a;--ac:#2962ff;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){color-scheme:dark;--bg:#131722;--p:#1e222d;--t:#d1d4dc;--m:#8a91a1;--b:#2a2e39;--up:#26a69a;--dn:#ef5350;--ac:#4c7dff}}
@@ -46,8 +47,12 @@ aside{width:230px;border-left:1px solid var(--b);max-height:calc(58vh + 230px);o
 <main><section id="charts"><div id="main"><div id="leg"></div></div>
 <div id="subbar"><select id="sm"><option value="rsi">RSI (14)</option><option value="macd">MACD (12,26,9)</option></select></div><div id="sub"></div><div id="tr"></div><div id="pf" hidden style="padding:8px 10px;border-top:1px solid var(--b);overflow-x:auto"></div></section>
 <aside><div id="dp"></div><div style="padding:6px 10px;border-bottom:1px solid var(--b)"><input id="ws" placeholder="Search symbol..." style="width:100%;background:var(--p);color:var(--t);border:1px solid var(--b);border-radius:6px;padding:4px 8px"></div><div id="wl"></div></aside></main>
-<footer>Demo prices are simulated for layout and practice only. Use Import CSV (columns: date, open, high, low, close, volume) from your broker, NEPSE or a data site for real prices. Trading week is Sunday to Thursday; weeks start on Sunday. BS dates are shown for 2080–2083 (2083 month lengths approximate). Paper trading uses approximate NEPSE broker commission slabs, SEBON 0.015%, DP Rs 25 and CGT of 7.5% (under 365 days) or 5%: check against your broker. Live data maps the NepseAPI fields closing_price, max_price, min_price, previous_closing and traded_shares, and saves one bar per day in this browser. Order depth is simulated, because neither NepseAPI nor the old NEPSE page provides it. Limit, stop and stop-limit orders are checked against each new bar in Replay. Not investment advice. &nbsp;·&nbsp; © 2026 Created and developed by Santos Phuyal.</footer>
+<footer>Demo prices are simulated for layout and practice only, and are marked “demo” in the list with signals and paper trading disabled until real data loads. Use Import CSV (columns: date, open, high, low, close, volume) from your broker, NEPSE or a data site for real prices. Trading week is Sunday to Thursday; weeks start on Sunday. BS dates use the shared 2000–2199 calendar when available. Paper trading is disabled on simulated prices; on real bars it uses the broker-agnostic slab and 7.5%/5% CGT by holding period — fees there may differ from your broker and from the main app’s paper account: check against your broker. Live data maps the NepseAPI fields closing_price, max_price, min_price, previous_closing and traded_shares, and saves one bar per day in this browser. Order depth is simulated, because neither NepseAPI nor the old NEPSE page provides it. Limit, stop and stop-limit orders are checked against each new bar in Replay. Not investment advice. &nbsp;·&nbsp; © 2026 Created and developed by Santos Phuyal.</footer>
 <script>
+const esc=x=>String(x??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+function validBar(x){return x&&typeof x.time==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(x.time)&&[x.open,x.high,x.low,x.close].every(v=>Number.isFinite(+v)&&+v>0)&&x.high>=x.low&&x.open<=x.high*1.0001&&x.open>=x.low*0.9999&&x.close<=x.high*1.0001&&x.close>=x.low*0.9999}
+function sanitizeBars(a){const m=new Map();for(const x of (Array.isArray(a)?a:[])){if(!validBar(x))continue;const v={time:x.time,open:rd(+x.open),high:Math.max(+x.high,+x.close,+x.open),low:Math.min(+x.low,+x.close,+x.open),close:rd(+x.close),volume:Number.isFinite(+x.volume)&&+x.volume>=0?Math.round(+x.volume):0};m.set(v.time,v)}return[...m.values()].sort((a,b)=>a.time<b.time?-1:1)}
+async function fetchJSON(url,{timeout=20000,maxBytes=32*1024*1024}={}){const ctl=new AbortController(),timer=setTimeout(()=>ctl.abort(),timeout);try{const r=await fetch(url,{signal:ctl.signal});if(!r.ok)throw Error('HTTP '+r.status);const len=+r.headers.get('content-length');if(len>maxBytes)throw Error('Response too large');const text=await r.text();if(new TextEncoder().encode(text).length>maxBytes)throw Error('Response too large');return JSON.parse(text)}finally{clearTimeout(timer)}}
 const $=s=>document.querySelector(s),rd=x=>Math.round(x*10)/10;
 const SYMS={NEPSE:['NEPSE Index',2700],NABIL:['Nabil Bank',520],NICA:['NIC Asia Bank',680],GBIME:['Global IME Bank',230],SCBL:['Standard Chartered Nepal',560],ADBL:['Agriculture Development Bank',290],NLIC:['Nepal Life Insurance',690],UPPER:['Upper Tamakoshi Hydropower',310],NHPC:['National Hydro Power',55],CHCL:['Chilime Hydropower',480],NTC:['Nepal Telecom',880],SHIVM:['Shivam Cements',410],HDL:['Himalayan Distillery',2100]};
 const SECTORS={
@@ -65,11 +70,15 @@ const SECTORS={
 };
 const SECTOR_OF={};for(const [sec,list] of Object.entries(SECTORS))for(const s of list.split(' ')){SECTOR_OF[s]=sec;if(!SYMS[s]){let h=0;for(const c of s)h=(h*31+c.charCodeAt(0))|0;SYMS[s]=[sec,120+Math.abs(h)%1200]}}
 const BASE_PRICE=s=>SYMS[s]?SYMS[s][1]:300;
+const realColor=s=>isReal(s)?'var(--up)':'var(--m)';
 const secEl=$('#sec');if(secEl)secEl.innerHTML='<option value="">All sectors</option>'+Object.keys(SECTORS).map(k=>`<option value="${k}">${k}</option>`).join('');
 const MN=['Baisakh','Jestha','Ashadh','Shrawan','Bhadra','Ashwin','Kartik','Mangsir','Poush','Magh','Falgun','Chaitra'];
-const BS={2080:[31,32,31,32,31,30,30,30,29,29,30,31],2081:[31,31,32,32,31,30,30,30,29,30,30,30],2082:[31,31,32,31,31,31,30,29,30,29,30,30],2083:[31,31,32,31,31,31,30,29,30,29,30,30]};
-const BS0={2080:'2023-04-14',2081:'2024-04-13',2082:'2025-04-14',2083:'2026-04-14'};
-function toBS(d){const t=Date.parse(d+'T00:00:00Z');for(const y of [2083,2082,2081,2080]){const s=Date.parse(BS0[y]+'T00:00:00Z');if(t>=s){let n=Math.round((t-s)/864e5),m=0;while(m<11&&n>=BS[y][m]){n-=BS[y][m];m++}return n+1+' '+(ne?MNN:MN)[m]+' '+y}}return d}
+// BS conversion uses the shared 2000-2199 table (bs-calendar-data.js) when present;
+// otherwise the page falls back to a display-only 2080-2082 conversion.
+function _toBSShared(d){try{if(typeof window!=='undefined'&&window.bsCal2ad&&window.ad2bsCal){const t=Date.parse(d+'T00:00:00Z');if(isNaN(t))return d;const b=window.ad2bsCal(t);if(b)return b.d+' '+(['Baisakh','Jestha','Ashadh','Shrawan','Bhadra','Ashwin','Kartik','Mangsir','Poush','Magh','Falgun','Chaitra'][b.m-1])+' '+b.y}return d}catch(e){return d}}
+const BS={2080:[31,32,31,32,31,30,30,30,29,29,30,31],2081:[31,31,32,32,31,30,30,30,29,30,30,30],2082:[31,31,32,31,31,31,30,29,30,29,30,30]};
+const BS0={2080:'2023-04-14',2081:'2024-04-13',2082:'2025-04-14'};
+function toBS(d){const shared=_toBSShared(d);if(shared!==d)return shared;const t=Date.parse(d+'T00:00:00Z');for(const y of [2082,2081,2080]){const s=Date.parse(BS0[y]+'T00:00:00Z');if(t>=s){let n=Math.round((t-s)/864e5),m=0;while(m<11&&n>=BS[y][m]){n-=BS[y][m];m++}return n+1+' '+(ne?MNN:MN)[m]+' '+y}}return d}
 function rng(a){return()=>{a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
 function gen(sym){let h=0;for(const c of sym)h=h*31+c.charCodeAt(0)|0;const r=rng(h),days=[],o=[];let d=new Date();d.setUTCHours(0,0,0,0);
  while(days.length<650){const w=d.getUTCDay();if(w!==5&&w!==6)days.push(d.toISOString().slice(0,10));d.setUTCDate(d.getUTCDate()-1)}
@@ -77,7 +86,8 @@ function gen(sym){let h=0;for(const c of sym)h=h*31+c.charCodeAt(0)|0;const r=rn
  for(const t of days){const op=p*(1+(r()-.5)*.02);let c=p*(1+(r()+r()+r()-1.5)*(idx?.01:.03)+.0002);c=Math.min(p*(1+lim),Math.max(p*(1-lim),c));
   o.push({time:t,open:op,high:Math.min(p*(1+lim),Math.max(op,c)*(1+r()*.012)),low:Math.max(p*(1-lim),Math.min(op,c)*(1-r()*.012)),close:c,volume:Math.round(20000*Math.exp(r()*2.2)*(1+Math.abs(c/p-1)*25))});p=c}
  const k=SYMS[sym][1]/p;return o.map(x=>({time:x.time,open:rd(x.open*k),high:rd(x.high*k),low:rd(x.low*k),close:rd(x.close*k),volume:x.volume}))}
-const DB={};for(const s in SYMS)DB[s]=gen(s);
+const DB={},PROV={};for(const s in SYMS){DB[s]=gen(s);PROV[s]='simulated'}
+const isReal=s=>PROV[s]&&PROV[s]!=='simulated';
 function agg(d,tf){if(tf==='D')return d;const m=new Map();for(const x of d){const t=new Date(x.time+'T00:00:00Z');let k=x.time.slice(0,7);if(tf==='W'){t.setUTCDate(t.getUTCDate()-t.getUTCDay());k=t.toISOString().slice(0,10)}
  const e=m.get(k);if(!e)m.set(k,{...x});else{e.high=Math.max(e.high,x.high);e.low=Math.min(e.low,x.low);e.close=x.close;e.volume+=x.volume}}return[...m.values()]}
 const sma=(c,n)=>{let s=0;return c.map((v,i)=>{s+=v;if(i>=n)s-=c[i-n];return i>=n-1?s/n:null})};
@@ -119,46 +129,55 @@ function render(){
  else{const m=macd(C),h=sub.addHistogramSeries({priceLineVisible:false,lastValueVisible:false});h.setData(T.map((t,i)=>m.h[i]==null?{time:t}:{time:t,value:m.h[i],color:(m.h[i]>=0?up:dn)+'88'}));subS.push(h,line(sub,T,m.m,'#2962ff'),line(sub,T,m.sg,'#ff9800'))}
  leg(d[d.length-1],d[d.length-2]);stats();tr();chart.timeScale().setVisibleLogicalRange({from:Math.max(0,d.length-110),to:d.length+6})}
 function leg(x,pv){if(!x)return;const ch=pv?(x.close-pv.close)/pv.close*100:0,c=x.close>=x.open?'u':'d';
- $('#leg').innerHTML=`<b>${sym}</b> · ${tf} · ${toBS(x.time)} &nbsp;O ${fp(x.open)} H ${fp(x.high)} L ${fp(x.low)} <span class="${c}">C ${fp(x.close)} (${ch>=0?'+':''}${ch.toFixed(2)}%)</span> &nbsp;Vol ${fv(x.volume)}`;xl($('#leg'))}
+ $('#leg').innerHTML=`<b>${esc(sym)}</b> · ${tf} · ${esc(toBS(x.time))} &nbsp;O ${fp(x.open)} H ${fp(x.high)} L ${fp(x.low)} <span class="${c}">C ${fp(x.close)} (${ch>=0?'+':''}${ch.toFixed(2)}%)</span> &nbsp;Vol ${fv(x.volume)}`;xl($('#leg'))}
 chart.subscribeCrosshairMove(p=>{if(!p.time||!cur.length)return;const i=cur.findIndex(x=>x.time===p.time);if(i>=0)leg(cur[i],cur[i-1])});
 function calcSignal(d){
- if(!d||d.length<22)return null;
- const C=d.map(x=>x.close),n=C.length,price=C[n-1],s20=sma(C,20)[n-1],s50=sma(C,Math.min(50,n))[n-1],rArr=rsi(C),rv=rArr[n-1]??50,mc=macd(C),hist=mc.h[n-1]??0;
+ if(!d||d.length<60)return null;
+ const C=d.map(x=>x.close),n=C.length,price=C[n-1],s20=sma(C,20)[n-1],avg50=sma(C,50)[n-1],rArr=rsi(C),rv=rArr[n-1]??50,mc=macd(C),hist=mc.h[n-1]??0;
  const tr=d.slice(-14).map((x,i,a)=>{const pv=i?a[i-1].close:x.open;return Math.max(x.high-x.low,Math.abs(x.high-pv),Math.abs(x.low-pv))});
- const atr=tr.reduce((a,b)=>a+b,0)/tr.length,mom=(price/C[Math.max(0,n-21)]-1)*100;
+ const atr=tr.reduce((a,b)=>a+b,0)/tr.length,mom=(price/C[n-21]-1)*100;
  const v5=d.slice(-5).reduce((a,b)=>a+(b.volume||0),0)/5,v20=Math.max(1,d.slice(-20).reduce((a,b)=>a+(b.volume||0),0)/20),vr=v5/v20;
  let score=0;const why=[];
  const add=(pts,txt)=>{score+=pts;why.push({txt,good:pts>0})};
- add(price>s50?20:-20,price>s50?'Price > SMA50':'Price < SMA50');
- add(s20>s50?20:-20,s20>s50?'Rising trend (SMA20>50)':'Falling trend (SMA20<50)');
- add(hist>0?20:-20,hist>0?'MACD +':'MACD -');
- if(rv>70)add(-25,`RSI ${Math.round(rv)} overbought`);
- else if(rv<30)add(15,`RSI ${Math.round(rv)} oversold`);
- else if(rv>=40&&rv<=65)add(10,`RSI ${Math.round(rv)} healthy`);
- add(Math.max(-15,Math.min(15,mom)),`20D ${mom>=0?'+':''}${mom.toFixed(1)}%`);
- if(vr>1.3)add(mom>0?10:-10,`Vol ${vr.toFixed(1)}x`);
+ // Equality cases score 0, matching analyse() in main.py (flat is neither bullish nor bearish).
+ if(price>avg50)add(20,'Price above the 50-day average');
+ else if(price<avg50)add(-20,'Price below the 50-day average');
+ else add(0,'Price is at the 50-day average');
+ if(s20>avg50)add(20,'Trend is rising (SMA20 above 50-day average)');
+ else if(s20<avg50)add(-20,'Trend is falling (SMA20 below 50-day average)');
+ else add(0,'Trend is flat');
+ if(hist>0)add(20,'MACD momentum is positive');
+ else if(hist<0)add(-20,'MACD momentum is negative');
+ else add(0,'MACD momentum is neutral');
+ if(rv>70)add(-25,`RSI ${Math.round(rv)}: overbought`);
+ else if(rv<30)add(15,`RSI ${Math.round(rv)}: oversold`);
+ else if(rv>=40&&rv<=65)add(10,`RSI ${Math.round(rv)}: healthy`);
+ add(Math.max(-15,Math.min(15,mom)),`20-day change ${mom>=0?'+':''}${mom.toFixed(1)}%`);
+ if(vr>1.3)add(mom>0?10:-10,`Volume ${vr.toFixed(1)}x normal`);
  score=Math.round(score);
  const signal=score>=40?'BUY':score<=-30?'SELL':'HOLD';
  return{signal,score,rsi:Math.round(rv),stop:rd(Math.max(0.1,price-2*atr)),target:rd(price+3*atr),why};
 }
 function renderSignal(d){
  const el=$('#sig');if(!el)return;
+ if(!isReal(sym)){el.innerHTML=`<span class="sig-badge sig-hold">SIMULATED DATA — signals disabled</span><span style="color:var(--m)">Use “Sync real prices”, import a CSV/JSON file, or open this page via the server to enable signals.</span>`;return}
  const s=calcSignal(d);if(!s){el.innerHTML='';return}
  const cls=s.signal==='BUY'?'sig-buy':s.signal==='SELL'?'sig-sell':'sig-hold';
  const label=s.signal==='BUY'?'▲ BUY ALERT':s.signal==='SELL'?'▼ SELL ALERT':'• HOLD';
- el.innerHTML=`<span class="sig-badge ${cls}">${label}</span><span>Score <b>${s.score>0?'+':''}${s.score}</b></span><span>RSI <b>${s.rsi}</b></span><span>Stop-loss <b class="d">${fp(s.stop)}</b></span><span>Target <b class="u">${fp(s.target)}</b></span><div class="reasons">${s.why.map(w=>`<span class="${w.good?'u':'d'}">${w.good?'✓':'✗'} ${w.txt}</span>`).join('')}</div>`;
+ el.innerHTML=`<span class="sig-badge ${cls}">${label}</span><span>Score <b>${s.score>0?'+':''}${s.score}</b></span><span>RSI <b>${s.rsi}</b></span><span>Stop-loss <b class="d">${fp(s.stop)}</b></span><span>Target <b class="u">${fp(s.target)}</b></span><div class="reasons">${s.why.map(w=>`<span class="${w.good?'u':'d'}">${w.good?'✓':'✗'} ${esc(w.txt)}</span>`).join('')}</div>`;
 }
 function stats(){const d=rp==null?DB[sym]:DB[sym].slice(0,rp),l=d[d.length-1],p=d[d.length-2]||l,y=d.slice(-250),ch=(l.close-p.close)/p.close*100;
- $('#st').innerHTML=`<span><b>${sym}</b> ${SYMS[sym][0]}</span><span>LTP <b class="${ch>=0?'u':'d'}">NPR ${fp(l.close)} (${ch>=0?'+':''}${ch.toFixed(2)}%)</b></span><span>52W High <b>${fp(Math.max(...y.map(x=>x.high)))}</b></span><span>52W Low <b>${fp(Math.min(...y.map(x=>x.low)))}</b></span><span>Volume <b>${fv(l.volume)}</b></span>`+(sym==='NEPSE'?'':`<span>Next circuit <b>${fp(l.close*.9)} – ${fp(l.close*1.1)}</b></span>`);renderSignal(d)}
+ const srcTag=isReal(sym)?` <span style="color:var(--up)">● real data</span>`:` <span style="color:var(--dn)">● simulated</span>`;
+ $('#st').innerHTML=`<span><b>${esc(sym)}</b> ${esc(SYMS[sym][0])}${srcTag}</span><span>LTP <b class="${ch>=0?'u':'d'}">NPR ${fp(l.close)} (${ch>=0?'+':''}${ch.toFixed(2)}%)</b></span><span>52W High <b>${fp(Math.max(...y.map(x=>x.high)))}</b></span><span>52W Low <b>${fp(Math.min(...y.map(x=>x.low)))}</b></span><span>Volume <b>${fv(l.volume)}</b></span>`+(sym==='NEPSE'?'':`<span>Next circuit <b>${fp(l.close*.9)} – ${fp(l.close*1.1)}</b></span>`);renderSignal(d)}
 function wl(){const q=($('#ws')?.value||'').trim().toUpperCase(),sc=($('#sec')?.value||''),keys=Object.keys(SYMS).filter(s=>{if(sc&&(SECTOR_OF[s]||SYMS[s][0])!==sc)return false;return !q||s.includes(q)||SYMS[s][0].toUpperCase().includes(q)}).sort();
- $('#wl').innerHTML=keys.map(s=>{const d=DB[s],l=d[d.length-1],p=d[d.length-2]||l,ch=(l.close-p.close)/p.close*100;return`<div class="w ${s===sym?'on':''}" data-s="${s}"><div><b>${s}</b><small>${SYMS[s][0]}</small></div><div>${fp(l.close)}<small class="${ch>=0?'u':'d'}">${ch>=0?'+':''}${ch.toFixed(2)}%</small></div></div>`}).join('');
- const sl=$('#sym-list');if(sl)sl.innerHTML=keys.map(s=>`<option value="${s}">${SYMS[s][0]}</option>`).join('');
+ $('#wl').innerHTML=keys.map(s=>{const d=DB[s],l=d[d.length-1],p=d[d.length-2]||l,ch=(l.close-p.close)/p.close*100;return`<div class="w ${s===sym?'on':''}" data-s="${esc(s)}" title="${esc(PROV[s]||'simulated')}"><div><b>${esc(s)}</b><small>${esc(SYMS[s][0])}</small></div><div>${isReal(s)?'':'<small style="color:var(--dn)">demo</small>'}${fp(l.close)}<small class="${ch>=0?'u':'d'}">${ch>=0?'+':''}${ch.toFixed(2)}%</small></div></div>`}).join('');
+ const sl=$('#sym-list');if(sl)sl.innerHTML=keys.map(s=>`<option value="${esc(s)}">${esc(SYMS[s][0])}</option>`).join('');
  const si=$('#sym');if(si&&document.activeElement!==si)si.value=sym}
 if(secEl)secEl.onchange=wl;
 const _loadedOhlcv=new Set();
-async function loadServerOhlcv(s){if(_loadedOhlcv.has(s)||s==='NEPSE')return;try{const r=await fetch('/api/ohlcv/'+encodeURIComponent(s));if(!r.ok)return;const j=await r.json();if(Array.isArray(j.bars)&&j.bars.length>=2){DB[s]=j.bars;_loadedOhlcv.add(s);if(s===sym){wl();render()}}}catch(e){}}
-async function initServerMarket(){try{const r=await fetch('/api/market');if(!r.ok)return;const j=await r.json();if(!Array.isArray(j.stocks)||!j.stocks.length)return;
- for(const st of j.stocks){const s=st.symbol;if(!SYMS[s])SYMS[s]=[st.sector||'NEPSE',st.price];if(!DB[s])DB[s]=[{time:st.as_of||j.date,open:st.price,high:st.price,low:st.price,close:st.price,volume:0}]}
+async function loadServerOhlcv(s){if(_loadedOhlcv.has(s)||s==='NEPSE')return;try{const j=await fetchJSON('/api/ohlcv/'+encodeURIComponent(s),{maxBytes:16*1024*1024});const bars=sanitizeBars(j.bars);if(bars.length>=2){DB[s]=bars;PROV[s]='server OHLCV'+(j.open_estimated?' (open estimated)':'');_loadedOhlcv.add(s);if(s===sym){wl();render()}}}catch(e){}}
+async function initServerMarket(){try{const j=await fetchJSON('/api/market',{maxBytes:16*1024*1024});if(!Array.isArray(j.stocks)||!j.stocks.length)return;
+ for(const st of j.stocks){const s=String(st.symbol||'').toUpperCase();if(!/^[A-Z0-9]{1,20}$/.test(s)||!(+st.price>0))continue;if(!SYMS[s])SYMS[s]=[String(st.sector||'NEPSE'),+st.price];if(!DB[s])DB[s]=[{time:st.as_of||j.date,open:+st.price,high:+st.price,low:+st.price,close:+st.price,volume:0}]}
  wl();loadServerOhlcv(sym)}catch(e){}}
 function pick(s){sym=s;hls=[];drw=[];pend=null;rp=null;clearInterval(rt);rt=0;$('#rpc').hidden=1;$('#rp').classList.remove('on');wl();render();if(!_loadedOhlcv.has(s)&&s!=='NEPSE')syncRealPrices(s,true)}
 $('#ws').oninput=wl;
@@ -174,32 +193,47 @@ chart.subscribeClick(p=>{if(!tool||!p.point||!p.time)return;const pr=cs.coordina
  if(tool==='H'){hls.push(rd(pr));stool(0);render();return}
  if(!pend){pend=[p.time,rd(pr)];msg('Click the second point');return}
  drw.push({k:tool,a:pend,b:[p.time,rd(pr)]});pend=null;stool(0);render()});
-$('#csv').onchange=e=>{const f=e.target.files[0];if(!f)return;const r=new FileReader();r.onload=()=>{
- const rows=r.result.trim().split(/\r?\n/).map(l=>l.split(',').map(s=>s.trim().replace(/"/g,''))),h=rows[0].map(s=>s.toLowerCase()),ix=k=>h.findIndex(x=>x.includes(k)),
- di=ix('date'),oi=ix('open'),hi=ix('high'),li=ix('low'),ci=ix('close'),vi=ix('vol'),m=new Map();
- if([di,oi,hi,li,ci].some(i=>i<0)){alert('CSV needs headers: date, open, high, low, close (volume optional).');return}
- for(const c of rows.slice(1)){const t=(c[di]||'').replace(/\//g,'-').slice(0,10),x={time:t,open:+c[oi],high:+c[hi],low:+c[li],close:+c[ci],volume:vi>=0?+c[vi].replace(/,/g,'')||0:0};if(/^\d{4}-\d\d-\d\d$/.test(t)&&[x.open,x.high,x.low,x.close].every(isFinite))m.set(t,x)}
- const d=[...m.values()].sort((a,b)=>a.time<b.time?-1:1);if(d.length<2){alert('No valid rows found. Use dates like 2026-12-17.');return}
- const n=f.name.replace(/\.\w+$/,'').toUpperCase().slice(0,10);SYMS[n]=[n+' (imported)',0];DB[n]=d;pick(n)};r.readAsText(f);e.target.value=''};
+function parseCSV(text){
+ const rows=[];let row=[],cell='',q=false;const src=String(text).replace(/^\uFEFF/,'');
+ for(let i=0;i<src.length;i++){const c=src[i];if(q){if(c==='"'&&src[i+1]==='"'){cell+='"';i++}else if(c==='"')q=false;else cell+=c}else if(c==='"'&&cell==='')q=true;else if(c===','){row.push(cell.trim());cell=''}else if(c==='\n'||c==='\r'){if(c==='\r'&&src[i+1]==='\n')i++;row.push(cell.trim());if(row.some(Boolean))rows.push(row);row=[];cell=''}else cell+=c}
+ if(q)throw Error('Unclosed quoted CSV field');row.push(cell.trim());if(row.some(Boolean))rows.push(row);return rows;
+}
+$('#csv').onchange=e=>{const f=e.target.files[0];if(!f)return;e.target.value='';
+ if(f.size>16*1024*1024){alert('CSV exceeds 16 MB');return}
+ const r=new FileReader();r.onload=()=>{
+ try{
+  const rows=parseCSV(r.result),h=(rows[0]||[]).map(s=>s.toLowerCase()),ix=k=>h.findIndex(x=>x.includes(k));
+  const di=ix('date'),oi=ix('open'),hi=ix('high'),li=ix('low'),ci=ix('close'),vi=ix('vol');
+  if([di,oi,hi,li,ci].some(i=>i<0)){alert('CSV needs headers: date, open, high, low, close (volume optional).');return}
+  const raw=[];
+  for(const c of rows.slice(1)){const t=(c[di]||'').replace(/\//g,'-').slice(0,10);const x={time:t,open:+c[oi],high:+c[hi],low:+c[li],close:+c[ci],volume:vi>=0?+String(c[vi]||'').replace(/,/g,'')||0:0};if(validBar(x))raw.push(x)}
+  const d=sanitizeBars(raw);if(d.length<2){alert('No valid rows found. Use dates like 2026-12-17.');return}
+  let n=(f.name.replace(/\.\w+$/,'').toUpperCase().replace(/[^A-Z0-9]/g,'')||'IMPORT').slice(0,20);SYMS[n]=[n+' (imported)',d[d.length-1].close];DB[n]=d;PROV[n]='imported CSV';pick(n);
+ }catch(err){alert('CSV import failed: '+err.message)}};r.readAsText(f)};
 const ls=(k,v)=>{try{return v===undefined?JSON.parse(localStorage.getItem(k)):localStorage.setItem(k,JSON.stringify(v))}catch(e){return null}};
 const msg=x=>{$('#st').textContent=x;setTimeout(stats,3500)};
-const LIVE=ls('nepse_live')||{};for(const n in LIVE){SYMS[n]=[n+' (live)',0];DB[n]=LIVE[n]}
+const LIVE=ls('nepse_live')||{};for(const n in LIVE){const bars=sanitizeBars(LIVE[n]);if(bars.length<2)continue;const label=/^[A-Z0-9]{1,20}$/.test(n)?n+' (live)':n+' synced bars';SYMS[n]=[label,bars[bars.length-1].close];DB[n]=bars;PROV[n]='saved live bars'}
 function lastTD(){const d=new Date();while([5,6].includes(d.getUTCDay()))d.setUTCDate(d.getUTCDate()-1);return d.toISOString().slice(0,10)}
 $('#ld').value=lastTD();
-function ingest(j){const rows=Array.isArray(j)?j:(j.data||j.records||[]),t=$('#ld').value||lastTD();let n=0,first;
- for(const r of rows){const g=(...k)=>{for(const x of k)if(r[x]!=null&&r[x]!=='')return +String(r[x]).replace(/,/g,'');return NaN},nm=String(r.company_name||r.symbol||'').trim(),c=g('closing_price','ltp','close');if(!nm||!(c>0))continue;
+function ingest(j){const rows=Array.isArray(j)?j:(j.data||j.records||[]),t=$('#ld').value||lastTD();if(!/^\d{4}-\d{2}-\d{2}$/.test(t)){msg('Set a valid trading date first.');return}let n=0,first;
+ for(const r of rows){if(!r||typeof r!=='object')continue;const g=(...k)=>{for(const x of k)if(r[x]!=null&&r[x]!=='')return +String(r[x]).replace(/,/g,'');return NaN},nm0=String(r.company_name||r.symbol||'').trim().toUpperCase(),nm=/^[A-Z0-9]{1,20}$/.test(nm0)?nm0:'',c=g('closing_price','ltp','close');if(!nm||!(c>0))continue;
   const pc=g('previous_closing','prev_close'),o=g('open','open_price'),op=isFinite(o)?o:isFinite(pc)?pc:c,h=g('max_price','high'),l=g('min_price','low'),bar={time:t,open:rd(op),high:Math.max(isFinite(h)?h:c,op,c),low:Math.min(isFinite(l)?l:c,op,c),close:c,volume:g('traded_shares','volume')||0};
-  LIVE[nm]=(LIVE[nm]||[]).filter(x=>x.time!==t).concat(bar).sort((a,b)=>a.time<b.time?-1:1);SYMS[nm]=[nm+' (live)',c];DB[nm]=LIVE[nm];first=first||nm;n++}
+  if(!validBar(bar))continue;
+  LIVE[nm]=sanitizeBars((LIVE[nm]||[]).filter(x=>x.time!==t).concat(bar));SYMS[nm]=[nm+' (live)',c];DB[nm]=LIVE[nm];PROV[nm]='live ingest';first=first||nm;n++}
  if(!n){msg('No usable rows. Expected fields: company_name, closing_price, max_price, min_price, previous_closing, traded_shares.');return}
  ls('nepse_live',LIVE);pick(first);msg(n+' companies saved for '+t)}
-$('#js').onchange=e=>{const f=e.target.files[0];if(!f)return;f.text().then(x=>ingest(JSON.parse(x))).catch(()=>msg('Could not read that JSON file'));e.target.value=''};
-$('#api').onclick=()=>{const u=$('#au').value.trim();if(!u){msg('Enter your NepseAPI URL first, e.g. http://localhost:5000/');return}fetch(u).then(r=>r.json()).then(ingest).catch(()=>msg('Fetch failed (CORS, offline or blocked here). Open the API URL in a tab, save the JSON, then use Import JSON.'))};
+$('#js').onchange=e=>{const f=e.target.files[0];if(!f)return;e.target.value='';if(f.size>16*1024*1024){msg('JSON exceeds 16 MB');return}f.text().then(x=>ingest(JSON.parse(x))).catch(()=>msg('Could not read that JSON file'))};
+$('#api').onclick=async()=>{const u=$('#au').value.trim();if(!u){msg('Enter your NepseAPI URL first, e.g. http://localhost:5000/');return}
+ let url;try{url=new URL(u)}catch(e){msg('Enter a valid URL.');return}
+ const localHost=/^(localhost|127\.0\.0\.1|\[::1\])$/i.test(url.hostname);
+ if(url.protocol!=='https:'&&!(url.protocol==='http:'&&localHost)){msg('Only https URLs (or http on localhost) are fetched.');return}
+ try{ingest(await fetchJSON(url.href))}catch(e){msg('Fetch failed ('+e.message+'). Open the API URL in a tab, save the JSON, then use Import JSON.')}};
 function rpOff(){clearInterval(rt);rt=0;rp=null;$('#rpc').hidden=1;$('#rp').classList.remove('on');$('#pl').textContent='▶';render()}
 const step=()=>{if(rp==null)return;if(rp>=DB[sym].length){clearInterval(rt);rt=0;$('#pl').textContent='▶';return}rp++;render();work()};
 $('#rp').onclick=()=>{if(rp!=null)return rpOff();rp=Math.min(DB[sym].length,Math.max(2,DB[sym].length-120));$('#rpc').hidden=0;$('#rp').classList.add('on');render()};
 $('#stp').onclick=step;
 $('#pl').onclick=()=>{if(rt){clearInterval(rt);rt=0;$('#pl').textContent='▶'}else{rt=setInterval(step,600);$('#pl').textContent='⏸'}};
-const ACC0={cash:1e6,pos:{},hist:[],real:0,ord:[],led:[]};let acct=ls('nepse_pt')||JSON.parse(JSON.stringify(ACC0)),qty=100,ot='M',lpx='',spx='';acct.ord=acct.ord||[];acct.led=acct.led||[];let pfo=0;
+const ACC0={cash:1e6,pos:{},hist:[],real:0,ord:[],led:[]};let acct=ls('nepse_pt')||JSON.parse(JSON.stringify(ACC0)),qty=100,ot='M',lpx='',spx='';acct.ord=(Array.isArray(acct.ord)?acct.ord:[]).filter(o=>o&&typeof o.s==='string'&&Number.isFinite(+o.q)&&+o.q>0);acct.led=(Array.isArray(acct.led)?acct.led:[]).filter(o=>o&&typeof o.t==='string'&&typeof o.s==='string'&&['q','w','px','f','tax','pnl'].every(k=>Number.isFinite(+o[k])));acct.pos=(acct.pos&&typeof acct.pos==='object')?acct.pos:{};for(const k in acct.pos){const p=acct.pos[k];if(!p||!(+p.q>0)||!(+p.w>=0))delete acct.pos[k];else{p.q=+p.q;p.w=+p.w;p.t=typeof p.t==='string'?p.t:''}}acct.cash=Number.isFinite(+acct.cash)&&+acct.cash>=0?+acct.cash:1e6;acct.real=Number.isFinite(+acct.real)?+acct.real:0;acct.hist=(Array.isArray(acct.hist)?acct.hist:[]).map(String);let pfo=0;
 const MNN=['बैशाख','जेठ','असार','श्रावण','भदौ','असोज','कार्तिक','मंसिर','पौष','माघ','फाल्गुण','चैत्र'],DG='०१२३४५६७८९',D={'NEPSE Charts':'नेप्से चार्ट','Daily':'दैनिक','Weekly':'साप्ताहिक','Monthly':'मासिक','Candles':'क्यान्डल','Bars':'बार','Line':'रेखा','Area':'क्षेत्र','H-Line':'क्षैतिज रेखा','Trend':'ट्रेन्डलाइन','Fib':'फिबोनाची','Clear drawings':'चित्र हटाउनुहोस्','Portfolio':'पोर्टफोलियो','Import CSV':'CSV आयात','Import JSON':'JSON आयात','Fetch':'ल्याउनुहोस्','⟲ Replay':'⟲ रिप्ले','Bollinger':'बोलिन्जर','±10% circuit':'±१०% सर्किट','NepseAPI URL':'NepseAPI लिङ्क','LTP':'अन्तिम मूल्य','52W High':'५२ हप्ता उच्च','52W Low':'५२ हप्ता न्यून','Volume':'कारोबार शेयर','Vol':'कारोबार','Next circuit':'अर्को सर्किट','Market depth':'बजार गहिराइ','simulated':'सिमुलेटेड','Bid qty':'खरिद परिमाण','Bid':'खरिद','Ask qty':'बिक्री परिमाण','Ask':'बिक्री','Buy':'खरिद','Sell':'बिक्री','BUY':'खरिद','SELL':'बिक्री','Paper trade':'पेपर ट्रेड','Market':'बजार','Limit':'लिमिट','Stop-limit':'स्टप-लिमिट','Stop':'स्टप','Reset':'रिसेट','Cash':'नगद','Equity':'कुल मूल्य','Realized after CGT':'कर पछिको वास्तविक नाफा','Realized':'वास्तविक नाफा','No open positions':'खुला होल्डिङ छैन','No pending orders':'बाँकी अर्डर छैन','Symbol':'सिम्बोल','Qty':'परिमाण','Cost':'लागत','Value':'मूल्य','Unrealized':'अप्राप्त नाफा/नोक्सान','Net if sold':'बेचे खुद प्राप्ति','Held':'होल्ड','Fees':'शुल्क','CGT':'पूँजीगत लाभकर','P&L':'नाफा/नोक्सान','Date':'मिति','Total':'जम्मा'};
 MN.forEach((m,i)=>D[m]=MNN[i]);
 const RE=new RegExp(Object.keys(D).sort((a,b)=>b.length-a.length).map(k=>k.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')).join('|'),'g');
@@ -209,10 +243,10 @@ $('#ne').onclick=()=>{ne=ne?0:1;try{localStorage.setItem('nepse_ne',ne)}catch(e)
 $('#pb').onclick=()=>{pfo=!pfo;$('#pb').classList.toggle('on',pfo);pf();xl($('#pf'))};
 function pf(){const el=$('#pf');el.hidden=!pfo;if(!pfo)return;let tc=0,tv=0,tn=0,r='';
  for(const s in acct.pos){const p=acct.pos[s],d=DB[s],t=s===sym&&rp!=null?d[rp-1].time:d[d.length-1].time,c=pxOf(s),a=p.q*c,net=a-fee(a),cost=p.q*p.w,g=net-cost,days=Math.floor((Date.parse(t)-Date.parse(p.t))/864e5),tax=g>0?g*(days<365?.075:.05):0;tc+=cost;tv+=a;tn+=g-tax;
-  r+=`<tr><td>${s}</td><td>${p.q}</td><td>${fp(p.w)}</td><td>${fp(c)}</td><td>${fp(cost)}</td><td>${fp(a)}</td><td class="${g>=0?'u':'d'}">${fp(g)}</td><td>${days}d${days<365?' ('+(365-days)+'d \u2192 5%)':''}</td><td>${fp(net-tax)}</td></tr>`}
+  r+=`<tr><td>${esc(s)}</td><td>${p.q}</td><td>${fp(p.w)}</td><td>${fp(c)}</td><td>${fp(cost)}</td><td>${fp(a)}</td><td class="${g>=0?'u':'d'}">${fp(g)}</td><td>${days}d${days<365?' ('+(365-days)+'d \u2192 5%)':''}</td><td>${fp(net-tax)}</td></tr>`}
  const L=acct.led,sf=L.reduce((x,o)=>x+o.f,0),sc=L.reduce((x,o)=>x+o.tax,0);
  el.innerHTML=`<b>Portfolio</b><table><tr><th>Symbol</th><th>Qty</th><th>WACC</th><th>LTP</th><th>Cost</th><th>Value</th><th>Unrealized</th><th>Held</th><th>Net if sold</th></tr>${r||'<tr><td colspan="9">No open positions</td></tr>'}<tr><td><b>Total</b></td><td></td><td></td><td></td><td><b>${fp(tc)}</b></td><td><b>${fp(tv)}</b></td><td></td><td></td><td><b>${fp(tn)}</b></td></tr></table><div style="margin-top:6px;color:var(--m)">After commission, SEBON, DP charge and CGT. Realized: <b class="${acct.real>=0?'u':'d'}">${fp(acct.real)}</b> \u00b7 Fees ${fp(sf)} \u00b7 CGT ${fp(sc)}</div>`+(L.length?`<table style="margin-top:6px"><tr><th>Date</th><th>Symbol</th><th>Qty</th><th>WACC</th><th>Sell</th><th>Fees</th><th>CGT</th><th>P&amp;L</th></tr>${L.slice(-10).reverse().map(o=>`<tr><td>${o.t}</td><td>${o.s}</td><td>${o.q}</td><td>${fp(o.w)}</td><td>${fp(o.px)}</td><td>${fp(o.f)}</td><td>${fp(o.tax)}</td><td class="${o.pnl>=0?'u':'d'}">${fp(o.pnl)}</td></tr>`).join('')}</table>`:'')}
-function place(side){if(sym==='NEPSE'){msg('The index cannot be traded');return}const q=Math.floor(qty);if(!(q>0))return;if(ot==='M')return trade(side);
+function place(side){if(sym==='NEPSE'){msg('The index cannot be traded');return}if(!isReal(sym)){msg('Paper trades against simulated prices are disabled. Sync real prices or import data first.');return}const q=Math.floor(qty);if(!(q>0))return;if(ot==='M')return trade(side);
  const l=pxOf(sym),L=+lpx,S=+spx;if((ot!=='S'&&!(L>0))||(ot!=='L'&&!(S>0))){msg('Enter the required price');return}
  for(const x of [ot!=='S'?L:l,ot!=='L'?S:l])if(x>l*1.1||x<l*.9){msg('Price is outside the ±10% circuit band ('+fp(l*.9)+' – '+fp(l*1.1)+')');return}
  acct.ord.push({s:sym,side,type:ot,q,lp:L,sp:S});ls('nepse_pt',acct);tr();msg('Order placed. It is checked against each new bar in Replay.')}
@@ -228,36 +262,33 @@ function dp(){const l=pxOf(sym),r=rng([...sym+dtOf()].reduce((h,c)=>h*31+c.charC
  $('#dp').innerHTML=`<div style="padding:8px 10px;border-bottom:1px solid var(--b)"><b>Market depth</b> <small style="color:var(--m)">simulated</small><table style="width:100%;font-size:12px;text-align:right;margin-top:4px"><tr style="color:var(--m)"><th>Bid qty</th><th>Bid</th><th>Ask</th><th>Ask qty</th></tr>${rs}<tr><td colspan="2"><b>${tb}</b></td><td colspan="2"><b>${ta}</b></td></tr></table><div style="display:flex;height:6px;margin-top:6px"><i style="width:${pc}%;background:var(--up)"></i><i style="flex:1;background:var(--dn)"></i></div><small style="color:var(--m)">Buy ${pc}% · Sell ${100-pc}%</small></div>`}
 const comm=a=>Math.max(10,a*(a<=5e4?.0036:a<=5e5?.0033:a<=2e6?.0031:a<=1e7?.0027:.0024)),fee=a=>comm(a)+a*.00015+25;
 const pxOf=s=>{const d=DB[s];return s===sym&&rp!=null?d[rp-1].close:d[d.length-1].close},dtOf=()=>{const d=DB[sym];return d[(rp==null?d.length:rp)-1].time};
-function trade(side,pq,ppx){if(sym==='NEPSE'){msg('The index cannot be traded');return}const q=pq||Math.floor(qty);if(!(q>0))return;const px=ppx||pxOf(sym),a=q*px,f=fee(a),t=dtOf(),p=acct.pos[sym];
+function trade(side,pq,ppx){if(sym==='NEPSE'){msg('The index cannot be traded');return}if(!isReal(sym)){msg('Paper trading is disabled for simulated prices. Sync real prices or import data first.');return}const q=pq||Math.floor(qty);if(!(q>0))return;const px=ppx||pxOf(sym),a=q*px,f=fee(a),t=dtOf(),p=acct.pos[sym];
  if(side==='B'){if(a+f>acct.cash){msg('Not enough cash');return}acct.cash-=a+f;const oq=p?p.q:0,ow=p?p.w:0;acct.pos[sym]={q:oq+q,w:(oq*ow+a+f)/(oq+q),t:p?p.t:t};acct.hist.unshift(`${t} BUY ${sym} ${q} @ ${fp(px)}`)}
  else{if(!p||q>p.q){msg('Not enough shares');return}const net=a-f,g=net-q*p.w,days=(Date.parse(t)-Date.parse(p.t))/864e5,tax=g>0?g*(days<365?.075:.05):0;acct.cash+=net-tax;acct.real+=g-tax;acct.led.push({t,s:sym,q,w:p.w,px,f,tax,pnl:g-tax});acct.hist.unshift(`${t} SELL ${sym} ${q} @ ${fp(px)} P&L ${fp(g-tax)}`);p.q-=q;if(!p.q)delete acct.pos[sym]}
  acct.hist=acct.hist.slice(0,8);ls('nepse_pt',acct);tr();return true}
-function tr(){dp();pf();let eq=acct.cash,rows='';for(const s in acct.pos){const p=acct.pos[s],c=pxOf(s);eq+=p.q*c;rows+=`<span>${s}: ${p.q} @ WACC ${fp(p.w)} → ${fp(c)} <b class="${c>=p.w?'u':'d'}">${((c/p.w-1)*100).toFixed(1)}%</b></span> `}
- $('#tr').innerHTML=`<b>Paper trade</b><span>${sym} @ ${fp(pxOf(sym))}</span><input id="q" type="number" min="1" value="${qty}" style="width:84px"><select id="ot"><option value="M">Market</option><option value="L">Limit</option><option value="S">Stop</option><option value="SL">Stop-limit</option></select>${ot==='M'||ot==='S'?'':`<input id="lp" type="number" placeholder="Limit" value="${lpx}" style="width:80px">`}${ot==='M'||ot==='L'?'':`<input id="sp" type="number" placeholder="Stop" value="${spx}" style="width:80px">`}<button id="bu">Buy</button><button id="se">Sell</button><button id="rs">Reset</button><span>Cash <b>${fp(acct.cash)}</b></span><span>Equity <b>${fp(eq)}</b></span><span>Realized after CGT <b class="${acct.real>=0?'u':'d'}">${fp(acct.real)}</b></span><div>${acct.ord.map((o,i)=>`${o.side==='B'?'BUY':'SELL'} ${o.q} ${o.s} ${{M:'',L:'limit '+o.lp,S:'stop '+o.sp,SL:'stop '+o.sp+' / limit '+o.lp}[o.type]}${o.trig?' (triggered)':''} <b data-c="${i}" style="cursor:pointer" title="Cancel">✕</b>`).join(' · ')||'No pending orders'}</div><div>${rows||'No open positions'}</div><div>${acct.hist.slice(0,5).join(' · ')}</div>`;
+function tr(){dp();pf();let eq=acct.cash,rows='';for(const s in acct.pos){const p=acct.pos[s],c=pxOf(s);eq+=p.q*c;rows+=`<span>${esc(s)}: ${p.q} @ WACC ${fp(p.w)} → ${fp(c)} <b class="${c>=p.w?'u':'d'}">${((c/p.w-1)*100).toFixed(1)}%</b></span> `}
+ $('#tr').innerHTML=`<b>Paper trade</b><span>${esc(sym)} @ ${fp(pxOf(sym))}</span><input id="q" type="number" min="1" value="${qty}" style="width:84px"><select id="ot"><option value="M">Market</option><option value="L">Limit</option><option value="S">Stop</option><option value="SL">Stop-limit</option></select>${ot==='M'||ot==='S'?'':`<input id="lp" type="number" placeholder="Limit" value="${lpx}" style="width:80px">`}${ot==='M'||ot==='L'?'':`<input id="sp" type="number" placeholder="Stop" value="${spx}" style="width:80px">`}<button id="bu">Buy</button><button id="se">Sell</button><button id="rs">Reset</button><span>Cash <b>${fp(acct.cash)}</b></span><span>Equity <b>${fp(eq)}</b></span><span>Realized after CGT <b class="${acct.real>=0?'u':'d'}">${fp(acct.real)}</b></span><div>${acct.ord.map((o,i)=>`${o.side==='B'?'BUY':'SELL'} ${o.q} ${esc(o.s)} ${{M:'',L:'limit '+o.lp,S:'stop '+o.sp,SL:'stop '+o.sp+' / limit '+o.lp}[o.type]}${o.trig?' (triggered)':''} <b data-c="${i}" style="cursor:pointer" title="Cancel">✕</b>`).join(' · ')||'No pending orders'}</div><div>${rows||'No open positions'}</div><div>${esc(acct.hist.slice(0,5).join(' · '))}</div>`;
  $('#q').onchange=e=>qty=+e.target.value;$('#ot').value=ot;$('#ot').onchange=e=>{ot=e.target.value;tr()};if($('#lp'))$('#lp').onchange=e=>lpx=e.target.value;if($('#sp'))$('#sp').onchange=e=>spx=e.target.value;$('#bu').onclick=()=>place('B');$('#se').onclick=()=>place('S');$('#tr').onclick=e=>{const c=e.target.closest('[data-c]');if(c){acct.ord.splice(+c.dataset.c,1);ls('nepse_pt',acct);tr()}};$('#rs').onclick=()=>{acct=JSON.parse(JSON.stringify(ACC0));ls('nepse_pt',acct);tr()};xl()}
 async function syncRealPrices(s=sym,silent=false){
  const b=$('#sync-btn');if(b&&!silent){b.disabled=true;b.textContent='Syncing…'}
  try{
   if(s==='NEPSE'){if(!silent)msg('Pick a company symbol to sync real OHLCV data');return}
   try{
-   const r=await fetch('/api/ohlcv/'+encodeURIComponent(s));
-   if(r.ok){const j=await r.json();if(Array.isArray(j.bars)&&j.bars.length>=2){DB[s]=j.bars;_loadedOhlcv.add(s);if(s===sym){wl();render();if(!silent)msg(s+' synced from server ('+j.bars.length+' bars)')}return}}
+   const j=await fetchJSON('/api/ohlcv/'+encodeURIComponent(s),{maxBytes:16*1024*1024});const bars=sanitizeBars(j.bars);if(bars.length>=2){DB[s]=bars;PROV[s]='server OHLCV'+(j.open_estimated?' (open estimated)':'');_loadedOhlcv.add(s);if(s===sym){wl();render();if(!silent)msg(s+' synced from server ('+bars.length+' bars)')}return}
   }catch(e){}
   const url='https://raw.githubusercontent.com/Aabishkar2/nepse-data/main/data/company-wise/'+encodeURIComponent(s)+'.csv';
-  const r=await fetch(url);
-  if(!r.ok)throw Error('No CSV found for '+s);
-  const txt=await r.text(),rows=txt.trim().split(/\r?\n/);
-  const h=rows[0].split(',').map(x=>x.trim().toLowerCase());
+  const ctl=new AbortController(),timer=setTimeout(()=>ctl.abort(),20000);let txt;
+  try{const r=await fetch(url,{signal:ctl.signal});if(!r.ok)throw Error('No CSV found for '+s);const len=+r.headers.get('content-length');if(len>16*1024*1024)throw Error('CSV too large');txt=await r.text();if(new TextEncoder().encode(txt).length>16*1024*1024)throw Error('CSV too large')}finally{clearTimeout(timer)}
+  const rows=parseCSV(txt),h=(rows[0]||[]).map(x=>x.trim().toLowerCase());
   const di=h.findIndex(x=>x.includes('date')),oi=h.findIndex(x=>x==='open'||x.includes('open_price')),hi=h.findIndex(x=>x.includes('high')),li=h.findIndex(x=>x.includes('low')),ci=h.findIndex(x=>x.includes('close')),vi=h.findIndex(x=>x.includes('quantity')||x.includes('vol'));
-  const byDate=new Map();
-  for(const line of rows.slice(1)){
-   const c=line.split(',').map(x=>x.trim().replace(/"/g,''));
+  const rawRows=[];
+  for(const c of rows.slice(1)){
    const t=(c[di]||'').slice(0,10),cl=+c[ci],hiV=+c[hi],loV=+c[li],opRaw=oi>=0?c[oi]:'',op=opRaw!==''&&+opRaw>0?+opRaw:cl,v=vi>=0?+String(c[vi]||'').replace(/,/g,'')||0:0;
-   if(/^\d{4}-\d\d-\d\d$/.test(t)&&cl>0&&hiV>0&&loV>0&&hiV>=loV)byDate.set(t,{time:t,open:op,high:Math.max(hiV,op,cl),low:Math.min(loV,op,cl),close:cl,volume:v});
+   if(validBar({time:t,open:op,high:Math.max(hiV,op,cl),low:Math.min(loV,op,cl),close:cl,volume:v}))rawRows.push({time:t,open:op,high:Math.max(hiV,op,cl),low:Math.min(loV,op,cl),close:cl,volume:v});
   }
-  const bars=[...byDate.values()].sort((a,b)=>a.time<b.time?-1:1);
+  const bars=sanitizeBars(rawRows);
   if(bars.length<2)throw Error('Not enough rows for '+s);
-  DB[s]=bars;_loadedOhlcv.add(s);
+  DB[s]=bars;PROV[s]='synced CSV';_loadedOhlcv.add(s);
   try{const lv=JSON.parse(localStorage.getItem('nepse_live')||'{}');lv[s]=bars.slice(-400);localStorage.setItem('nepse_live',JSON.stringify(lv))}catch(e){}
   if(s===sym){wl();render();if(!silent)msg(s+' synced real prices ('+bars.length+' bars)')}
  }catch(e){if(!silent)msg('Sync failed: '+e.message)}

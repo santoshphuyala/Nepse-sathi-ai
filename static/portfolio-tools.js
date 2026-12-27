@@ -2,9 +2,8 @@
 let FIN=null;
 async function fundamentals(sym){
  if(!FIN){
-  const response=await fetch(FEED+'company/financials.json');
-  if(!response.ok)throw Error('Financial data unavailable');
-  const json=await response.json();
+  const ctl=new AbortController(),timer=setTimeout(()=>ctl.abort(),15000);let json;
+  try{const response=await fetch(FEED+'company/financials.json',{signal:ctl.signal});if(!response.ok)throw Error('Financial data unavailable');const len=+response.headers.get('content-length');if(len>32*1024*1024)throw Error('Financial data too large');const text=await response.text();if(new TextEncoder().encode(text).length>32*1024*1024)throw Error('Financial data too large');json=JSON.parse(text)}finally{clearTimeout(timer)}
   if(!Array.isArray(json))throw Error('Invalid financial data');
   FIN=json;
  }
@@ -32,7 +31,7 @@ function csvRows(text){
  return rows;
 }
 function importCSV(text){
- const rows=csvRows(text);if(!rows.length)throw Error(T('Empty CSV file','CSV फाइल खाली छ'));
+ if(text.length>8*1024*1024)throw Error(T('CSV exceeds 8 MB','CSV ८ एमबीभन्दा ठूलो छ'));const rows=csvRows(text);if(!rows.length)throw Error(T('Empty CSV file','CSV फाइल खाली छ'));
  const head=rows[0].map(h=>h.toLowerCase()),col=(...keys)=>head.findIndex(h=>keys.some(k=>h.includes(k)));
  const s=col('scrip','symbol'),q=col('current balance','wacc calculated quantity','quantity'),p=col('wacc rate');
  if(s<0||q<0)throw Error(T('Scrip / quantity columns not found','सिम्बोल / कित्ता स्तम्भ भेटिएन'));
@@ -62,7 +61,9 @@ async function restore(text){
  if(!confirm(T('Replace current portfolio and paper account with this backup?','ब्याकअपले हालको पोर्टफोलियो र अभ्यास खाता बदल्ने?')))return;
  put('port',port);put('paper',{cash:+j.paper.cash,hold,log:j.paper.log.map(String)});
  if(j.priceAlerts!==undefined)put('nepse_price_alerts_v1',j.priceAlerts);if(j.sales!==undefined)put('nepse_sales_v1',j.sales);if(j.ledger!==undefined)put('nepse_ledger_v1',j.ledger);if(j.alertHistory!==undefined)put('nepse_alert_history_v1',j.alertHistory);
- if(Array.isArray(j.watchlist))put('watchlist',j.watchlist.filter(x=>typeof x==='string'&&/^[A-Z]+$/.test(x)));
+ if(Array.isArray(j.watchlist))put('watchlist',j.watchlist.filter(x=>typeof x==='string'&&/^[A-Z0-9]{1,20}$/.test(x)));
+ const storageErr=typeof takeStorageError==='function'?takeStorageError():null;
+ if(storageErr)throw Error(T('Could not save restored data on this device (storage full or blocked).','डिभाइसमा पुनर्स्थापित डाटा सुरक्षित गर्न सकिएन (भण्डारण पूर्ण वा अवरुद्ध)।'));
  if(j.language==='en'||j.language==='ne'){ne=j.language==='ne';localStorage.setItem('language',j.language)}
  if(j.calendar==='ad'||j.calendar==='bs'){calendarMode=j.calendar;localStorage.setItem('calendar',j.calendar)}
 }
@@ -70,10 +71,10 @@ function installPortfolioTools(){
  const originalRender=render,originalOpen=open_;
  render=()=>{originalRender();if(tab!=='port'&&tab!=='backup')return;
   const csv=tab==='port'?`<p><label><b>${T('Import Meroshare CSV','मेरोसेयर CSV ल्याउनुहोस्')}</b><br><small>${T('My Shares or My WACC report','My Shares वा My WACC रिपोर्ट')}</small><br><input type="file" id="csv" accept=".csv,text/csv"></label></p>`:'';
-  $('#view').insertAdjacentHTML('afterbegin',`<section class="box backup-panel"><h2>${T('Backup & restore','ब्याकअप र पुनर्स्थापना')}</h2><p><small>${T('Export a backup or restore a file saved by NEPSE Sathi.','ब्याकअप सुरक्षित गर्नुहोस् वा पहिलेको फाइल फर्काउनुहोस्।')}</small></p>${csv}<div class="backup-actions"><button id="excel-bk" class="on">${T('Excel backup (.xlsx)','एक्सेल ब्याकअप (.xlsx)')}</button><button id="bk">${T('JSON backup','JSON ब्याकअप')}</button></div><div class="backup-restores"><label class="backup-file"><b>${T('Restore Excel (.xlsx)','एक्सेल फर्काउनुहोस् (.xlsx)')}</b><input type="file" id="restore-excel" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"></label><label class="backup-file"><b>${T('Restore JSON','JSON फर्काउनुहोस्')}</b><input type="file" id="restore-json" accept=".json,application/json"></label></div><p><small>${T('Excel includes observed daily prices. Restore reads the Snapshot sheet.','एक्सेलमा सुरक्षित दैनिक मूल्य हुन्छ। पुनर्स्थापनाले Snapshot पाना प्रयोग गर्छ।')}</small></p></section>`);
+  $('#view').insertAdjacentHTML('afterbegin',`<section class="box backup-panel"><h2>${T('Backup & restore','ब्याकअप र पुनर्स्थापना')}</h2><p><small>${T('Export a backup or restore a file saved by NEPSE Sathi. Backups are unencrypted files containing your portfolio data — keep them private and store them somewhere safe.','ब्याकअप सुरक्षित गर्नुहोस् वा पहिलेको फाइल फर्काउनुहोस्। ब्याकअपहरू इन्क्रिप्ट नगरिएका फाइल हुन् जसमा तपाईंको पोर्टफोलियो डाटा हुन्छ — गोप्य राख्नुहोस् र सुरक्षित ठाउँमा भण्डारण गर्नुहोस्।')}</small></p>${csv}<div class="backup-actions"><button id="excel-bk" class="on">${T('Excel backup (.xlsx)','एक्सेल ब्याकअप (.xlsx)')}</button><button id="bk">${T('JSON backup','JSON ब्याकअप')}</button></div><div class="backup-restores"><label class="backup-file"><b>${T('Restore Excel (.xlsx)','एक्सेल फर्काउनुहोस् (.xlsx)')}</b><input type="file" id="restore-excel" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"></label><label class="backup-file"><b>${T('Restore JSON','JSON फर्काउनुहोस्')}</b><input type="file" id="restore-json" accept=".json,application/json"></label></div><p><small>${T('Excel includes observed daily prices. Restore reads the Snapshot sheet.','एक्सेलमा सुरक्षित दैनिक मूल्य हुन्छ। पुनर्स्थापनाले Snapshot पाना प्रयोग गर्छ।')}</small></p></section>`);
   $('#bk').onclick=backup;$('#excel-bk').onclick=()=>excelBackup.download();
   if(tab==='port')$('#csv').onchange=async e=>{try{const file=e.target.files[0];if(!file)return;const count=importCSV(await file.text());if(count)alert(T(`Imported ${count} shares`,`${count} सेयर थपियो`));render()}catch(x){alert(x.message)}};
-  const read=(id,isExcel)=>$(id).onchange=async e=>{try{const file=e.target.files[0];if(!file)return;if(file.size>32*1024*1024)throw Error(T('Backup exceeds 32 MB','ब्याकअप ३२ एमबीभन्दा ठूलो छ'));if(isExcel){if(!/\.xlsx$/i.test(file.name))throw Error(T('Choose an .xlsx backup','एक .xlsx ब्याकअप छान्नुहोस्'));const snapshot=await excelBackup.parse(await file.arrayBuffer());await autoBackup.restoreSnapshot(snapshot)}else await restore(await file.text());render()}catch(x){alert(x.message)}};
+  const read=(id,isExcel)=>$(id).onchange=async e=>{try{const file=e.target.files[0];if(!file)return;if(file.size>(isExcel?32:16)*1024*1024)throw Error(T('Backup exceeds 32 MB','ब्याकअप ३२ एमबीभन्दा ठूलो छ'));if(isExcel){if(!/\.xlsx$/i.test(file.name))throw Error(T('Choose an .xlsx backup','एक .xlsx ब्याकअप छान्नुहोस्'));const snapshot=await excelBackup.parse(await file.arrayBuffer());await autoBackup.restoreSnapshot(snapshot)}else await restore(await file.text());render()}catch(x){alert(x.message)}};
   read('#restore-excel',true);read('#restore-json',false);
  };
  open_=async sym=>{await originalOpen(sym);const d=$('dialog');

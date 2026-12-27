@@ -18,3 +18,13 @@ updates:
     directory: /
     schedule:
       interval: weekly
+  # Desktop Rust dependencies (Cargo.toml lives in desktop/src-tauri).
+  - package-ecosystem: cargo
+    directory: /desktop/src-tauri
+    schedule:
+      interval: weekly
+  # Gradle wrapper and Android dependencies.
+  - package-ecosystem: gradle
+    directory: /android
+    schedule:
+      interval: weekly

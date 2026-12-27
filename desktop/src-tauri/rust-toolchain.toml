@@ -1,0 +1,5 @@
+# Pinned so local builds and CI resolve the same compiler. Bump deliberately
+# (CI verifies with `cargo test`); dependabot watches the Rust ecosystem too.
+[toolchain]
+channel = "1.84.0"
+profile = "minimal"

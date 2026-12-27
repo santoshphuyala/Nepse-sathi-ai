@@ -151,10 +151,10 @@ window.ad2bsCal=function(ts){let r=Math.round((ts-window.BS_CAL_BASE)/window.BS_
 <script>/* BEGIN sync:static/extra.js */
 const FEED='https://raw.githubusercontent.com/Shubhamnpk/yonepse/main/data/';
 let EV=null,kind='div', noticeFrom='', noticeTo='';
-const esc=x=>String(x??'').replace(/[&<>"]/g,c=>'&#'+c.charCodeAt(0)+';');
+const esc=x=>String(x??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const rs=x=>'रु '+Math.round(x).toLocaleString('en-IN');
 async function getEvents(){
- const j=f=>fetch(FEED+f+'.json').then(r=>{if(!r.ok)throw 0;return r.json()});
+ const j=async f=>{const ctl=new AbortController(),timer=setTimeout(()=>ctl.abort(),15000);try{const r=await fetch(FEED+f+'.json',{signal:ctl.signal});if(!r.ok)throw 0;const len=+r.headers.get('content-length');if(len>16*1024*1024)throw 0;const text=await r.text();if(new TextEncoder().encode(text).length>16*1024*1024)throw 0;return JSON.parse(text)}finally{clearTimeout(timer)}};
  const results=await Promise.allSettled(['dividend/history','notify/disclosures','notify/exchange_messages','ipo/upcoming','ipo/old'].map(j));
  if(results.every(x=>x.status==='rejected'))throw Error('All notice feeds failed');
  const [dv,dis,msg,up,old]=results.map((x,i)=>x.status==='fulfilled'?x.value:(i===0?{records:[],symbols:[]}:[]));
@@ -211,9 +211,8 @@ function paper(v){
 let FIN=null;
 async function fundamentals(sym){
  if(!FIN){
-  const response=await fetch(FEED+'company/financials.json');
-  if(!response.ok)throw Error('Financial data unavailable');
-  const json=await response.json();
+  const ctl=new AbortController(),timer=setTimeout(()=>ctl.abort(),15000);let json;
+  try{const response=await fetch(FEED+'company/financials.json',{signal:ctl.signal});if(!response.ok)throw Error('Financial data unavailable');const len=+response.headers.get('content-length');if(len>32*1024*1024)throw Error('Financial data too large');const text=await response.text();if(new TextEncoder().encode(text).length>32*1024*1024)throw Error('Financial data too large');json=JSON.parse(text)}finally{clearTimeout(timer)}
   if(!Array.isArray(json))throw Error('Invalid financial data');
   FIN=json;
  }
@@ -241,7 +240,7 @@ function csvRows(text){
  return rows;
 }
 function importCSV(text){
- const rows=csvRows(text);if(!rows.length)throw Error(T('Empty CSV file','CSV फाइल खाली छ'));
+ if(text.length>8*1024*1024)throw Error(T('CSV exceeds 8 MB','CSV ८ एमबीभन्दा ठूलो छ'));const rows=csvRows(text);if(!rows.length)throw Error(T('Empty CSV file','CSV फाइल खाली छ'));
  const head=rows[0].map(h=>h.toLowerCase()),col=(...keys)=>head.findIndex(h=>keys.some(k=>h.includes(k)));
  const s=col('scrip','symbol'),q=col('current balance','wacc calculated quantity','quantity'),p=col('wacc rate');
  if(s<0||q<0)throw Error(T('Scrip / quantity columns not found','सिम्बोल / कित्ता स्तम्भ भेटिएन'));
@@ -271,7 +270,9 @@ async function restore(text){
  if(!confirm(T('Replace current portfolio and paper account with this backup?','ब्याकअपले हालको पोर्टफोलियो र अभ्यास खाता बदल्ने?')))return;
  put('port',port);put('paper',{cash:+j.paper.cash,hold,log:j.paper.log.map(String)});
  if(j.priceAlerts!==undefined)put('nepse_price_alerts_v1',j.priceAlerts);if(j.sales!==undefined)put('nepse_sales_v1',j.sales);if(j.ledger!==undefined)put('nepse_ledger_v1',j.ledger);if(j.alertHistory!==undefined)put('nepse_alert_history_v1',j.alertHistory);
- if(Array.isArray(j.watchlist))put('watchlist',j.watchlist.filter(x=>typeof x==='string'&&/^[A-Z]+$/.test(x)));
+ if(Array.isArray(j.watchlist))put('watchlist',j.watchlist.filter(x=>typeof x==='string'&&/^[A-Z0-9]{1,20}$/.test(x)));
+ const storageErr=typeof takeStorageError==='function'?takeStorageError():null;
+ if(storageErr)throw Error(T('Could not save restored data on this device (storage full or blocked).','डिभाइसमा पुनर्स्थापित डाटा सुरक्षित गर्न सकिएन (भण्डारण पूर्ण वा अवरुद्ध)।'));
  if(j.language==='en'||j.language==='ne'){ne=j.language==='ne';localStorage.setItem('language',j.language)}
  if(j.calendar==='ad'||j.calendar==='bs'){calendarMode=j.calendar;localStorage.setItem('calendar',j.calendar)}
 }
@@ -279,10 +280,10 @@ function installPortfolioTools(){
  const originalRender=render,originalOpen=open_;
  render=()=>{originalRender();if(tab!=='port'&&tab!=='backup')return;
   const csv=tab==='port'?`<p><label><b>${T('Import Meroshare CSV','मेरोसेयर CSV ल्याउनुहोस्')}</b><br><small>${T('My Shares or My WACC report','My Shares वा My WACC रिपोर्ट')}</small><br><input type="file" id="csv" accept=".csv,text/csv"></label></p>`:'';
-  $('#view').insertAdjacentHTML('afterbegin',`<section class="box backup-panel"><h2>${T('Backup & restore','ब्याकअप र पुनर्स्थापना')}</h2><p><small>${T('Export a backup or restore a file saved by NEPSE Sathi.','ब्याकअप सुरक्षित गर्नुहोस् वा पहिलेको फाइल फर्काउनुहोस्।')}</small></p>${csv}<div class="backup-actions"><button id="excel-bk" class="on">${T('Excel backup (.xlsx)','एक्सेल ब्याकअप (.xlsx)')}</button><button id="bk">${T('JSON backup','JSON ब्याकअप')}</button></div><div class="backup-restores"><label class="backup-file"><b>${T('Restore Excel (.xlsx)','एक्सेल फर्काउनुहोस् (.xlsx)')}</b><input type="file" id="restore-excel" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"></label><label class="backup-file"><b>${T('Restore JSON','JSON फर्काउनुहोस्')}</b><input type="file" id="restore-json" accept=".json,application/json"></label></div><p><small>${T('Excel includes observed daily prices. Restore reads the Snapshot sheet.','एक्सेलमा सुरक्षित दैनिक मूल्य हुन्छ। पुनर्स्थापनाले Snapshot पाना प्रयोग गर्छ।')}</small></p></section>`);
+  $('#view').insertAdjacentHTML('afterbegin',`<section class="box backup-panel"><h2>${T('Backup & restore','ब्याकअप र पुनर्स्थापना')}</h2><p><small>${T('Export a backup or restore a file saved by NEPSE Sathi. Backups are unencrypted files containing your portfolio data — keep them private and store them somewhere safe.','ब्याकअप सुरक्षित गर्नुहोस् वा पहिलेको फाइल फर्काउनुहोस्। ब्याकअपहरू इन्क्रिप्ट नगरिएका फाइल हुन् जसमा तपाईंको पोर्टफोलियो डाटा हुन्छ — गोप्य राख्नुहोस् र सुरक्षित ठाउँमा भण्डारण गर्नुहोस्।')}</small></p>${csv}<div class="backup-actions"><button id="excel-bk" class="on">${T('Excel backup (.xlsx)','एक्सेल ब्याकअप (.xlsx)')}</button><button id="bk">${T('JSON backup','JSON ब्याकअप')}</button></div><div class="backup-restores"><label class="backup-file"><b>${T('Restore Excel (.xlsx)','एक्सेल फर्काउनुहोस् (.xlsx)')}</b><input type="file" id="restore-excel" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"></label><label class="backup-file"><b>${T('Restore JSON','JSON फर्काउनुहोस्')}</b><input type="file" id="restore-json" accept=".json,application/json"></label></div><p><small>${T('Excel includes observed daily prices. Restore reads the Snapshot sheet.','एक्सेलमा सुरक्षित दैनिक मूल्य हुन्छ। पुनर्स्थापनाले Snapshot पाना प्रयोग गर्छ।')}</small></p></section>`);
   $('#bk').onclick=backup;$('#excel-bk').onclick=()=>excelBackup.download();
   if(tab==='port')$('#csv').onchange=async e=>{try{const file=e.target.files[0];if(!file)return;const count=importCSV(await file.text());if(count)alert(T(`Imported ${count} shares`,`${count} सेयर थपियो`));render()}catch(x){alert(x.message)}};
-  const read=(id,isExcel)=>$(id).onchange=async e=>{try{const file=e.target.files[0];if(!file)return;if(file.size>32*1024*1024)throw Error(T('Backup exceeds 32 MB','ब्याकअप ३२ एमबीभन्दा ठूलो छ'));if(isExcel){if(!/\.xlsx$/i.test(file.name))throw Error(T('Choose an .xlsx backup','एक .xlsx ब्याकअप छान्नुहोस्'));const snapshot=await excelBackup.parse(await file.arrayBuffer());await autoBackup.restoreSnapshot(snapshot)}else await restore(await file.text());render()}catch(x){alert(x.message)}};
+  const read=(id,isExcel)=>$(id).onchange=async e=>{try{const file=e.target.files[0];if(!file)return;if(file.size>(isExcel?32:16)*1024*1024)throw Error(T('Backup exceeds 32 MB','ब्याकअप ३२ एमबीभन्दा ठूलो छ'));if(isExcel){if(!/\.xlsx$/i.test(file.name))throw Error(T('Choose an .xlsx backup','एक .xlsx ब्याकअप छान्नुहोस्'));const snapshot=await excelBackup.parse(await file.arrayBuffer());await autoBackup.restoreSnapshot(snapshot)}else await restore(await file.text());render()}catch(x){alert(x.message)}};
   read('#restore-excel',true);read('#restore-json',false);
  };
  open_=async sym=>{await originalOpen(sym);const d=$('dialog');
@@ -349,7 +350,7 @@ const priceHistory=(()=>{
  function open(){return new Promise((resolve,reject)=>{const r=indexedDB.open(DB,1);r.onupgradeneeded=()=>r.result.createObjectStore(STORE,{keyPath:['date','symbol']});r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error)})}
  async function record(stocks,fallbackDate){
   if(!Array.isArray(stocks)||!stocks.length)return;
-  const valid=stocks.map(s=>({date:String(s.as_of||s.history?.[s.history.length-1]?.d||'').slice(0,10),symbol:s.symbol,price:Number(s.price)})).filter(x=>/^\d{4}-\d{2}-\d{2}$/.test(x.date)&&/^[A-Z]+$/.test(x.symbol)&&Number.isFinite(x.price)&&x.price>0);
+  const valid=stocks.map(s=>({date:String(s.as_of||s.history?.[s.history.length-1]?.d||'').slice(0,10),symbol:s.symbol,price:Number(s.price)})).filter(x=>/^\d{4}-\d{2}-\d{2}$/.test(x.date)&&/^[A-Z0-9]{1,20}$/.test(x.symbol)&&Number.isFinite(x.price)&&x.price>0);
   if(!valid.length)return;
   const d=await open();try{await new Promise((resolve,reject)=>{const tx=d.transaction(STORE,'readwrite'),store=tx.objectStore(STORE);for(const item of valid)store.put(item);tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error||Error('Price history write failed'))})}finally{d.close()}
  }
@@ -550,6 +551,7 @@ const autoBackup=(()=>{
  }
  async function restoreSnapshot(snapshot){
   if(!snapshot||snapshot.format!=='nepse-sathi-full-snapshot'||snapshot.version!==1||!Array.isArray(snapshot.nodes)||!Array.isArray(snapshot.indexedDB)||!snapshot.localStorage||typeof snapshot.localStorage!=='object')throw Error(tr('Invalid full backup.','अमान्य पूर्ण ब्याकअप।'));
+  if(snapshot.nodes.length>500000||snapshot.indexedDB.length>64)throw Error(tr('Backup graph too large.','ब्याकअप धेरै ठूलो छ।'));
   const OMIT=Symbol('omitted'),nodes=snapshot.nodes,objects=new Array(nodes.length),done=new Set();
   const bytes=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
   function dec(v){
@@ -564,10 +566,10 @@ const autoBackup=(()=>{
    if(n.type==='file')return objects[id]=new File([bytes(n.data)],n.name,{type:n.mime,lastModified:n.lastModified});
    if(n.type==='regexp')return objects[id]=new RegExp(n.source,n.flags);
    if(n.type==='binary'){const b=bytes(n.data);if(n.kind==='ArrayBuffer')return objects[id]=b.buffer;const allowed={Uint8Array,Uint8ClampedArray,Int8Array,Uint16Array,Int16Array,Uint32Array,Int32Array,Float32Array,Float64Array,BigInt64Array,BigUint64Array,DataView};const C=allowed[n.kind];if(!C)throw Error('Unsupported binary type');return objects[id]=new C(b.buffer)}
-   if(n.type==='array'){const a=[];objects[id]=a;for(const x of n.items)a.push(dec(x));return a}
-   if(n.type==='object'){const o=Object.create(null);objects[id]=o;for(const [k,x] of n.entries)o[k]=dec(x);return o}
-   if(n.type==='map'){const m=new Map();objects[id]=m;for(const [k,x] of n.entries)m.set(dec(k),dec(x));return m}
-   if(n.type==='set'){const set=new Set();objects[id]=set;for(const x of n.values)set.add(dec(x));return set}
+   if(n.type==='array'){if(!Array.isArray(n.items)||n.items.length>100000)throw Error('Invalid backup array');const a=[];objects[id]=a;for(const x of n.items)a.push(dec(x));return a}
+   if(n.type==='object'){if(!Array.isArray(n.entries)||n.entries.length>10000)throw Error('Invalid backup object');const o=Object.create(null);objects[id]=o;for(const [k,x] of n.entries)o[k]=dec(x);return o}
+   if(n.type==='map'){if(!Array.isArray(n.entries)||n.entries.length>100000)throw Error('Invalid backup map');const m=new Map();objects[id]=m;for(const [k,x] of n.entries)m.set(dec(k),dec(x));return m}
+   if(n.type==='set'){if(!Array.isArray(n.values)||n.values.length>100000)throw Error('Invalid backup set');const set=new Set();objects[id]=set;for(const x of n.values)set.add(dec(x));return set}
    throw Error('Unsupported backup node');
   }
   function containsOmitted(v,seen=new Set()){
@@ -579,9 +581,18 @@ const autoBackup=(()=>{
   const local=Object.create(null);for(const [k,v] of Object.entries(snapshot.localStorage)){const value=dec(v);if(value!==OMIT&&typeof value!=='string')throw Error('Invalid local storage value');local[k]=value}
   const databases=snapshot.indexedDB.map(d=>{
    if(typeof d.name!=='string'||d.name===DB||!Number.isInteger(d.version)||d.version<1||!Array.isArray(d.stores))throw Error('Invalid database definition');
-   return {...d,stores:d.stores.map(s=>{if(typeof s.name!=='string'||!Array.isArray(s.rows)||!Array.isArray(s.indexes))throw Error('Invalid object store');return {...s,rows:s.rows.map(([k,v])=>[dec(k),dec(v)])}})};
+   return {...d,stores:d.stores.map(s=>{if(typeof s.name!=='string'||!Array.isArray(s.rows)||!Array.isArray(s.indexes)||s.rows.length>250000||s.indexes.length>64)throw Error('Invalid object store');return {...s,keyPath:s.keyPath??null,indexes:s.indexes.slice(0,64).map(ix=>({name:String(ix?.name||''),keyPath:ix&&'keyPath' in ix?ix.keyPath:null,unique:!!ix?.unique,multiEntry:!!ix?.multiEntry})),rows:s.rows.map(([k,v])=>[dec(k),dec(v)])}})};
   });
-  if(!confirm(tr('Restore this full backup? Matching IndexedDB databases will be replaced. Other tabs may need to close. Restore is not transactional; export a current backup first.','यो पूर्ण ब्याकअप फर्काउने? मिल्ने IndexedDB बदलिनेछ। अन्य ट्याब बन्द गर्नुहोस्। पहिले हालको ब्याकअप राख्नुहोस्।')+(snapshot.omitted?tr(' Some large items were omitted and will not be restored.',' केही ठूला वस्तु ब्याकअपमा छैनन्।'):'')))return;
+  if(!confirm(tr('Restore this full backup? Matching IndexedDB databases will be replaced. Other tabs may need to close. A safety backup of the current data will be downloaded first.','यो पूर्ण ब्याकअप फर्काउने? मिल्ने IndexedDB बदलिनेछ। अन्य ट्याब बन्द गर्नुहोस्। पहिले हालको डाटाको सुरक्षात्मक ब्याकअप डाउनलोड हुनेछ।')+(snapshot.omitted?tr(' Some large items were omitted and will not be restored.',' केही ठूला वस्तु ब्याकअपमा छैनन्।'):'')))return;
+  // Safety net: a restore deletes each target database before rewriting it, so
+  // capture the current state first and hand it to the user as a downloadable backup.
+  try{
+   const safety=await makeSnapshot(true);
+   const payload=JSON.stringify({app:'nepse-sathi',version:3,createdAt:new Date().toISOString(),snapshot:safety});
+   if(window.NepseAndroid)window.NepseAndroid.saveBackup(payload);
+   else if(window.NepseDesktop?.saveBackupFile)await window.NepseDesktop.saveBackupFile(`nepse-sathi-safety-${new Date().toISOString().replace(/[-:.]/g,'')}.json`,payload);
+   else{const url=URL.createObjectURL(new Blob([payload],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download=`nepse-sathi-safety-${new Date().toISOString().replace(/[-:.]/g,'')}.json`;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}
+  }catch(e){if(!confirm(tr('Safety backup failed. Restore anyway?','सुरक्षा ब्याकअप भएन। फेरि पनि फर्काउने?')))return}
   for(const d of databases){
    await new Promise((resolve,reject)=>{const r=indexedDB.deleteDatabase(d.name);r.onsuccess=resolve;r.onerror=()=>reject(r.error);r.onblocked=()=>reject(Error('Close other tabs before restoring '+d.name))});
    const database=await new Promise((resolve,reject)=>{const r=indexedDB.open(d.name,d.version);r.onupgradeneeded=()=>{for(const s of d.stores){const options={autoIncrement:!!s.autoIncrement};if(s.keyPath!==null)options.keyPath=s.keyPath;const store=r.result.createObjectStore(s.name,options);for(const i of s.indexes)store.createIndex(i.name,i.keyPath,{unique:!!i.unique,multiEntry:!!i.multiEntry})}};r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);r.onblocked=()=>reject(Error('Close other tabs before restoring '+d.name))});
@@ -614,8 +625,10 @@ const autoBackup=(()=>{
 <script>
 const $=s=>document.querySelector(s);const AI_BRIEF_AVAILABLE=false;let data=[],tab='picks',ne=localStorage.getItem('language')==='ne',date=null,sec='',calendarMode=localStorage.getItem('calendar')==='bs'?'bs':'ad';
 const T=(e,n)=>ne?n:e, sectorName=s=>ne?({'Commercial Banks':'वाणिज्य बैंक','Development Banks':'विकास बैंक','Finance':'वित्त','Hydropower':'जलविद्युत','Life Insurance':'जीवन बीमा','Non-Life Insurance':'निर्जीवन बीमा','Microfinance':'लघुवित्त','Hotels & Tourism':'होटल तथा पर्यटन','Manufacturing':'उत्पादन','Investment & Others':'लगानी तथा अन्य','Unclassified':'अवर्गीकृत'}[s]||s):s, SIG={BUY:'किन्ने',SELL:'बेच्ने',HOLD:'राख्ने'}, sig=s=>ne?SIG[s]:s;
-const get=k=>{try{return JSON.parse(localStorage.getItem(k))||[]}catch{return[]}};
-const put=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch{}};
+const get=(k,d=[])=>{try{const v=JSON.parse(localStorage.getItem(k));return v==null?d:v}catch{return d}};
+const storageError=e=>{window._storageError=e;console.warn('Storage write failed',e)};
+const takeStorageError=()=>{const e=window._storageError;window._storageError=null;return e};
+const put=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){storageError(e)}};
 const SECTOR={"ADBL": "Commercial Banks", "CZBIL": "Commercial Banks", "EBL": "Commercial Banks", "GBIME": "Commercial Banks", "HBL": "Commercial Banks", "KBL": "Commercial Banks", "LSL": "Commercial Banks", "MBL": "Commercial Banks", "NABIL": "Commercial Banks", "NBL": "Commercial Banks", "NICA": "Commercial Banks", "NIMB": "Commercial Banks", "NMB": "Commercial Banks", "PCBL": "Commercial Banks", "PRVU": "Commercial Banks", "SANIMA": "Commercial Banks", "SBI": "Commercial Banks", "SBL": "Commercial Banks", "SCB": "Commercial Banks", "CORBL": "Development Banks", "EDBL": "Development Banks", "GBBL": "Development Banks", "GRDBL": "Development Banks", "JBBL": "Development Banks", "KSBBL": "Development Banks", "LBBL": "Development Banks", "MDB": "Development Banks", "MLBL": "Development Banks", "MNBBL": "Development Banks", "SADBL": "Development Banks", "SAPDBL": "Development Banks", "SHINE": "Development Banks", "SINDU": "Development Banks", "BFC": "Finance", "CFCL": "Finance", "GFCL": "Finance", "GMFIL": "Finance", "GUFL": "Finance", "ICFC": "Finance", "JFL": "Finance", "MFIL": "Finance", "MPFL": "Finance", "NFS": "Finance", "PFL": "Finance", "PROFL": "Finance", "RLFL": "Finance", "SFCL": "Finance", "SIFC": "Finance", "AHPC": "Hydropower", "AKJCL": "Hydropower", "AKPL": "Hydropower", "API": "Hydropower", "BARUN": "Hydropower", "BPCL": "Hydropower", "CHCL": "Hydropower", "DHPL": "Hydropower", "GHL": "Hydropower", "GLH": "Hydropower", "HDHPC": "Hydropower", "HPPL": "Hydropower", "HURJA": "Hydropower", "KKHC": "Hydropower", "KPCL": "Hydropower", "LEC": "Hydropower", "MBJC": "Hydropower", "MEN": "Hydropower", "MHNL": "Hydropower", "NGPL": "Hydropower", "NHDL": "Hydropower", "NHPC": "Hydropower", "NYADI": "Hydropower", "PMHPL": "Hydropower", "PPCL": "Hydropower", "RADHI": "Hydropower", "RHPL": "Hydropower", "RURU": "Hydropower", "SAHAS": "Hydropower", "SHEL": "Hydropower", "SHPC": "Hydropower", "SJCL": "Hydropower", "SPDL": "Hydropower", "SSHL": "Hydropower", "TPC": "Hydropower", "UMHL": "Hydropower", "UNHPL": "Hydropower", "UPCL": "Hydropower", "UPPER": "Hydropower", "ALICL": "Life Insurance", "CLI": "Life Insurance", "HLI": "Life Insurance", "ILI": "Life Insurance", "LICN": "Life Insurance", "NLIC": "Life Insurance", "NLICL": "Life Insurance", "PMLI": "Life Insurance", "RNLI": "Life Insurance", "SJLIC": "Life Insurance", "SNLI": "Life Insurance", "SRLI": "Life Insurance", "HEI": "Non-Life Insurance", "IGI": "Non-Life Insurance", "NICL": "Non-Life Insurance", "NIL": "Non-Life Insurance", "NLG": "Non-Life Insurance", "NMIC": "Non-Life Insurance", "PRIN": "Non-Life Insurance", "SALICO": "Non-Life Insurance", "SGIC": "Non-Life Insurance", "SICL": "Non-Life Insurance", "ACLBSL": "Microfinance", "ALBSL": "Microfinance", "CBBL": "Microfinance", "DDBL": "Microfinance", "FMDBL": "Microfinance", "FOWAD": "Microfinance", "GBLBS": "Microfinance", "GILB": "Microfinance", "GMFBS": "Microfinance", "ILBS": "Microfinance", "JSLBB": "Microfinance", "KMCDB": "Microfinance", "LLBS": "Microfinance", "MERO": "Microfinance", "MLBBL": "Microfinance", "MLBS": "Microfinance", "MSLB": "Microfinance", "NADEP": "Microfinance", "NICLBSL": "Microfinance", "NMBMF": "Microfinance", "NUBL": "Microfinance", "RSDC": "Microfinance", "SKBBL": "Microfinance", "SMFDB": "Microfinance", "SWBBL": "Microfinance", "SWMF": "Microfinance", "VLBS": "Microfinance", "CGH": "Hotels & Tourism", "OHL": "Hotels & Tourism", "SHL": "Hotels & Tourism", "TRH": "Hotels & Tourism", "BNL": "Manufacturing", "GCIL": "Manufacturing", "HDL": "Manufacturing", "SARBTM": "Manufacturing", "SHIVM": "Manufacturing", "SONA": "Manufacturing", "UNL": "Manufacturing", "CHDC": "Investment & Others", "CIT": "Investment & Others", "HIDCL": "Investment & Others", "NIFRA": "Investment & Others", "NRN": "Investment & Others", "NRIC": "Investment & Others", "NTC": "Investment & Others", "STC": "Investment & Others", "NWCL": "Investment & Others"};
 function ema(a,k){let y=a[0];return a.map(x=>y=k*x+(1-k)*y)}
 const mean=a=>a.reduce((x,y)=>x+y,0)/a.length;
@@ -631,23 +644,24 @@ function analyse(sym,r){
  const atr=mean(r.slice(-14).map((x,i)=>{const p=c[n-15+i];return Math.max(x.h-x.l,Math.abs(x.h-p),Math.abs(x.l-p))}));
  const mom=(price/c[n-21]-1)*100,vol=mean(r.slice(-5).map(x=>x.v))/Math.max(mean(r.slice(-20).map(x=>x.v)),1);
  let score=0;const why=[],add=(p,en,np)=>{score+=p;why.push({en,ne:np,good:p>0})};
- let u=price>s50[n-1];add(u?20:-20,`Price is ${u?'above':'below'} the 50-day average`,`मूल्य ५० दिने औसतभन्दा ${u?'माथि':'तल'}`);
- u=s20[n-1]>s50[n-1];add(u?20:-20,`Trend is ${u?'rising':'falling'}`,`प्रवृत्ति ${u?'बढ्दो':'घट्दो'}`);
- add(hist>0?20:-20,`MACD momentum is ${hist>0?'positive':'negative'}`,`MACD गति ${hist>0?'सकारात्मक':'नकारात्मक'}`);
+ // Equality cases score 0, matching analyse() in main.py exactly.
+ let u=price>s50[n-1],v=price<s50[n-1];add(u?20:v?-20:0,`Price is ${u?'above':v?'below':'at'} the 50-day average`,`मूल्य ५० दिने औसतभन्दा ${u?'माथि':v?'तल':'मा छ'}`);
+ u=s20[n-1]>s50[n-1];v=s20[n-1]<s50[n-1];add(u?20:v?-20:0,`Trend is ${u?'rising':v?'falling':'flat'}`,`प्रवृत्ति ${u?'बढ्दो':v?'घट्दो':'स्थिर छ'}`);
+ add(hist>0?20:hist<0?-20:0,`MACD momentum is ${hist>0?'positive':hist<0?'negative':'neutral'}`,`MACD गति ${hist>0?'सकारात्मक':hist<0?'नकारात्मक':'तटस्थ'}`);
  const R=Math.round(rsi);
  if(rsi>70)add(-25,`RSI ${R}: overbought`,`RSI ${R}: धेरै किनिएको`);else if(rsi<30)add(15,`RSI ${R}: oversold`,`RSI ${R}: धेरै बेचिएको`);else if(rsi>=40&&rsi<=65)add(10,`RSI ${R}: healthy`,`RSI ${R}: सन्तुलित`);
  add(Math.max(-15,Math.min(15,mom)),`20-day change ${mom.toFixed(1)}%`,`२० दिनको परिवर्तन ${mom.toFixed(1)}%`);
  if(vol>1.3)add(mom>0?10:-10,`Volume ${vol.toFixed(1)}x normal`,`कारोबार सामान्यको ${vol.toFixed(1)} गुणा`);
  score=Math.round(score);
  return {symbol:sym,as_of:r[n-1].d,sector:SECTOR[sym]||'Unclassified',price,change:+((price/c[n-2]-1)*100).toFixed(2),rsi:R,score,signal:score>=40?'BUY':score<=-30?'SELL':'HOLD',
-  stop:+(price-2*atr).toFixed(1),target:+(price+3*atr).toFixed(1),why,
+  stop:+Math.max(price-2*atr,0.1).toFixed(1),target:+(price+3*atr).toFixed(1),why,
   history:r.slice(-120).map((x,i)=>{const j=n-Math.min(n,120)+i;return{d:x.d,c:x.c,s:s20[j],l:s50[j]}})}}
 let CACHE={date:null,stocks:[]};
 try{CACHE=JSON.parse(localStorage.getItem('cache_unadjusted_v1'))||CACHE}catch{}
 async function download(){
  const res=await fetch('https://api.github.com/repos/Aabishkar2/nepse-data/contents/data/company-wise');
  const list=res.ok?await res.json():"ACLBSL ADBL AHL AHPC AKJCL AKPL ALBSL ALICL ANLB APHL API AVYAN BANDIPUR BARUN BBC BEDC BFC BGWT BHCL BHDC BHL BHPL BJHL BNHC BNT BOKL BPCL BUNGAL CBBL CBL CCBL CFCL CFL CGH CHCL CHDC CHL CIT CITY CKHL CLI CMB CORBL CREST CSY CYCL CZBIL DDBL DHEL DHPL DLBS DOLTI DORDI EBL EDBL EHPL ENL FMDBL FOWAD GBBL GBIME GBLBS GCIL GFCL GHL GILB GLBSL GLH GLICL GMFBS GMFIL GMLI GRDBL GSY GUFL GVL HATHY HBL HDHPC HDL HEI HEIP HFIN HHL HIDCL HIDCLP HIMSTAR HLBSL HLI HLICF HPPL HRL HURJA ICFC IGI IHL ILBS ILI JBBL JBLB JFL JHAPA JLI JOSHI JSLBB KBL KBSH KDBY KDL KEF KHPL KKHC KMCDB KPCL KRBL KSBBL KSY LBBL LBL LEC LICN LLBS LSL LUK MABEL MAKAR MANDU MATRI MBJC MBL MBLEF MCHL MDB MEGA MEHL MEL MEN MERO MFIL MHCL MHL MHNL MKCL MKHC MKHL MKJC MLBBL MLBL MLBS MLBSL MMKJL MNBBL MPFL MSHL MSLB NABBC NABIL NADEP NBB NBL NCCB NESDO NFS NGPL NHDL NHPC NIB NIBLGF NIBLSTF NICA NICBF NICFC NICL NICLBSL NICSF NIFRA NIFRAGED NIL NIMB NIMBPO NLG NLIC NLICL NMB NMBMF NMFBS NMIC NMLBBL NRIC NRM NRN NSY NTC NUBL NWCL NYADI OHL OMPL PCBL PCIL PFL PHCL PLI PLIC PMHPL PMLI PPCL PPL PRIN PROFL PRSF PRVU PSF PURE RADHI RAWA RBCL RBCLPO RFPL RHGCL RHPC RHPL RIDI RLEL RLFL RLI RNLI RRHP RSDC RSML RSY RURU SABBL SADBL SAGAR SAGF SAHAS SAIL SALICO SANIMA SANVI SAPDBL SARBTM SBCF SBI SBL SCB SCBD SEF SFCL SFEF SFMF SGHC SGIC SHBL SHEL SHINE SHINED SHIVM SHL SHLB SHPC SICL SIFC SIKLES SINDU SIPD SJCL SJLIC SKBBL SKHEL SKHL SLBBL SLBBLP SLBSL SLCF SLI SLICL SMATA SMB SMFBS SMH SMHL SMJC SMPDA SNLI SNORL SOHL SONA SOPL SPC SPDL SPHL SPIL SPL SRBL SRLI SSHL STC SWASTIK SWBBL SWMF SYPNL TAMOR TPC TPKHL TRH TSHL TTL TVCL UAIL UHEWA ULBSL ULHC ULI UMHL UMRH UNHPL UNL UNLB UPCL UPPER USHEC USHL USLB VLBS VLUCL WNLB YMHL".split(' ').map(n=>({name:n+'.csv',download_url:'https://raw.githubusercontent.com/Aabishkar2/nepse-data/main/data/company-wise/'+n+'.csv'}));
- const files=list.filter(f=>/^[A-Z]+\.csv$/.test(f.name)),got=[];let i=0,fail=0;
+ const files=list.filter(f=>/^[A-Z0-9]+\.csv$/.test(f.name)),got=[];let i=0,fail=0;
  await Promise.all(Array.from({length:8},async()=>{while(i<files.length){const f=files[i++];
   try{const x=await fetch(f.download_url);if(!x.ok)throw 0;const r=parse(await x.text());if(r.length>=60)got.push([f.name.slice(0,-4),r])}catch{fail++}
   const b=document.querySelector('#sync');if(b)b.textContent=`${i}/${files.length}`}}));
@@ -659,11 +673,14 @@ async function download(){
 async function api(u){
  if(u=='/api/sync')return download();
  if(u=='/api/market')return CACHE;
- return CACHE.stocks.find(x=>x.symbol==u.split('/').pop())}
+ if(u.startsWith('/api/stock/'))return CACHE.stocks.find(x=>x.symbol==u.split('/').pop());
+ // Server-only routes (AI briefs, proxy snapshots, dated archive): fail with a
+ // clear message instead of returning undefined, which showed raw TypeErrors.
+ throw Error(T('This feature needs the server-backed web app; the standalone build works offline from GitHub CSVs.','यो सुविधा सर्भर एपमा मात्र चल्छ; standalone संस्करण GitHub CSV बाट अफलाइन चल्छ।'))}
 async function load(){const j=await api('/api/market');data=j.stocks;date=j.date;try{await priceHistory.record(data,date)}catch(e){console.error('Price history not saved',e);alert(T('Could not save daily prices on this device.','दैनिक मूल्य सुरक्षित गर्न सकिएन।'))}notifyPriceAlerts();render();autoBackup.run()}
 const row=(s,x='')=>`<div class="row" data-s="${s.symbol}"><div><b>${s.symbol}</b><br><small>${x||sig(s.signal)+' · '+T('score ','अंक ')+s.score}</small></div>
 <div style="text-align:right">रु ${s.price}<br><span class="${s.change<0?'dn':'up'}">${s.change>0?'+':''}${s.change}%</span></div></div>`;
-function watchSymbols(){const w=get('watchlist');return Array.isArray(w)?w.filter(x=>typeof x==='string'&&/^[A-Z]+$/.test(x)):[]}
+function watchSymbols(){const w=get('watchlist');return Array.isArray(w)?w.filter(x=>typeof x==='string'&&/^[A-Z0-9]{1,20}$/.test(x)):[]}
 function toggleWatch(sym){const w=watchSymbols();put('watchlist',w.includes(sym)?w.filter(x=>x!==sym):[...w,sym])}
 function watchlist(v){const w=watchSymbols();v.innerHTML=`<h2>${T('Watchlist','निगरानी सूची')}</h2><div class="watch-actions"><input id="watch-symbol" placeholder="${T('Symbol','सिम्बोल')}" aria-label="${T('Symbol','सिम्बोल')}"><button id="watch-add">${T('Add','थप्नुहोस्')}</button><button id="watch-share">${T('Share list','सूची साझा गर्नुहोस्')}</button></div><div class="box">${w.map(sym=>{const s=data.find(x=>x.symbol===sym);return s?row(s,`${sig(s.signal)} · ${T('score','अंक')} ${s.score} <button data-watch-remove="${sym}">${T('Remove','हटाउनुहोस्')}</button>`):`<div class="row">${sym} · ${T('No current data','हालको डाटा छैन')} <button data-watch-remove="${sym}">${T('Remove','हटाउनुहोस्')}</button></div>`}).join('')||`<p>${T('Add shares to follow them here.','यहाँ निगरानी गर्न सेयर थप्नुहोस्।')}</p>`}</div><small>${T('Stored on this device. Sharing includes symbols only.','यस उपकरणमा सुरक्षित हुन्छ। साझामा सिम्बोल मात्र समावेश हुन्छ।')}</small>`;
  $('#watch-add').onclick=()=>{const sym=$('#watch-symbol').value.trim().toUpperCase();if(!data.some(s=>s.symbol===sym))return alert(T('Enter a valid symbol. Sync prices first.','सही सिम्बोल राख्नुहोस्। पहिले मूल्य सिंक गर्नुहोस्।'));if(!w.includes(sym))toggleWatch(sym);render()};

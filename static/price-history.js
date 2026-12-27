@@ -4,7 +4,7 @@ const priceHistory=(()=>{
  function open(){return new Promise((resolve,reject)=>{const r=indexedDB.open(DB,1);r.onupgradeneeded=()=>r.result.createObjectStore(STORE,{keyPath:['date','symbol']});r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error)})}
  async function record(stocks,fallbackDate){
   if(!Array.isArray(stocks)||!stocks.length)return;
-  const valid=stocks.map(s=>({date:String(s.as_of||s.history?.[s.history.length-1]?.d||'').slice(0,10),symbol:s.symbol,price:Number(s.price)})).filter(x=>/^\d{4}-\d{2}-\d{2}$/.test(x.date)&&/^[A-Z]+$/.test(x.symbol)&&Number.isFinite(x.price)&&x.price>0);
+  const valid=stocks.map(s=>({date:String(s.as_of||s.history?.[s.history.length-1]?.d||'').slice(0,10),symbol:s.symbol,price:Number(s.price)})).filter(x=>/^\d{4}-\d{2}-\d{2}$/.test(x.date)&&/^[A-Z0-9]{1,20}$/.test(x.symbol)&&Number.isFinite(x.price)&&x.price>0);
   if(!valid.length)return;
   const d=await open();try{await new Promise((resolve,reject)=>{const tx=d.transaction(STORE,'readwrite'),store=tx.objectStore(STORE);for(const item of valid)store.put(item);tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error||Error('Price history write failed'))})}finally{d.close()}
  }

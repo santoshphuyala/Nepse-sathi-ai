@@ -3,15 +3,16 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
 const context = vm.createContext({
-  console, Date, Promise,
+  console, Date, Promise, AbortController, TextEncoder, setTimeout, clearTimeout,
   T: (en) => en,
   get: () => [],
   data: [], ne:false, calendarMode:'ad',
   fetch: async (url) => {
-    if (url.includes('dividend/history')) return {ok:true, json:async()=>({symbols:['NABIL'], records:[[0, 10, 0, '', '2025-01-01', '2099-01-05', '2080']]})};
-    if (url.includes('notify/disclosures')) return {ok:true, json:async()=>[{symbol:'NABIL', title:'AGM notice', body:'Book Close Date: 01/05/2099', publishedAt:'2025-01-01'}]};
+    const page = payload => ({ok:true, headers:{get:()=>null}, text:async()=>JSON.stringify(payload), json:async()=>payload});
+    if (url.includes('dividend/history')) return page({symbols:['NABIL'], records:[[0, 10, 0, '', '2025-01-01', '2099-01-05', '2080']]});
+    if (url.includes('notify/disclosures')) return page([{symbol:'NABIL', title:'AGM notice', body:'Book Close Date: 01/05/2099', publishedAt:'2025-01-01'}]);
     if (url.includes('notify/exchange_messages')) throw Error('offline');
-    return {ok:true, json:async()=>[]};
+    return page([]);
   },
 });
 context.window = context;

@@ -10,7 +10,7 @@
     "test:ui": "node tests/test_backup_ui.js"
   },
   "devDependencies": {
-    "fake-indexeddb": "6.2.4",
+    "fake-indexeddb": "6.2.9",
     "jsdom": "26.1.0"
   },
   "dependencies": {

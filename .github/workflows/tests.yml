@@ -72,5 +72,6 @@ jobs:
         run: |
           stripped="$RUNNER_TEMP/cargo-clean.log"
           sed 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/cargo-test.log" > "$stripped" || true
-          matched=$(grep -E "^(error|test result|failures:|thread .* panicked)" "$stripped" | head -30)
+          matched=$(grep -A8 -E "proc macro panicked" "$stripped" | head -30)
+          if [ -z "$matched" ]; then matched=$(grep -E "^(error|test result|failures:|thread .* panicked)" "$stripped" | head -30); fi
           if [ -n "$matched" ]; then printf '%s\n' "$matched" | while IFS= read -r line; do echo "::error::$line"; done; else tail -15 "$stripped" | while IFS= read -r line; do echo "::error::LOG: $line"; done || true; fi

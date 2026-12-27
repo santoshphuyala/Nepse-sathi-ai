@@ -1,5 +1,6 @@
-# Pinned so local builds and CI resolve the same compiler. Bump deliberately
-# (CI verifies with `cargo test`); dependabot watches the Rust ecosystem too.
+# Floating stable: tauri's floating dependencies (no committed Cargo.lock yet)
+# may require a newer rustc than an old pin; bump to an exact version once a
+# Cargo.lock is committed. Dependabot watches the Rust ecosystem too.
 [toolchain]
-channel = "1.84.0"
+channel = "stable"
 profile = "minimal"

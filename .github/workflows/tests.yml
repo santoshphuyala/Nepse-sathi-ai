@@ -58,6 +58,8 @@ jobs:
       - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
       - name: Test the desktop backup store
         working-directory: desktop/src-tauri
+        env:
+          CARGO_TERM_COLOR: never
         run: |
           set +e
           cargo test 2>&1 | tee "$RUNNER_TEMP/cargo-test.log"
@@ -66,5 +68,7 @@ jobs:
       - name: Surface cargo errors as annotations
         if: failure()
         run: |
-          echo "::error::cargo-test.log lines: $(wc -l < "$RUNNER_TEMP/cargo-test.log")"
-          tail -50 "$RUNNER_TEMP/cargo-test.log" | while IFS= read -r line; do echo "::error::$line"; done || true
+          stripped="$RUNNER_TEMP/cargo-clean.log"
+          sed 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/cargo-test.log" > "$stripped" || true
+          matched=$(grep -E "^(error|test result|failures:|thread .* panicked)" "$stripped" | head -30)
+          if [ -n "$matched" ]; then printf '%s\n' "$matched" | while IFS= read -r line; do echo "::error::$line"; done; else tail -15 "$stripped" | while IFS= read -r line; do echo "::error::LOG: $line"; done || true; fi

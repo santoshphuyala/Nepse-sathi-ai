@@ -24,7 +24,7 @@ function chartContext() {
   };
   const ctx = vm.createContext({
     console, Math, Date, JSON, Map, Set, Promise, Array, Object, Number, String, isFinite, parseFloat, parseInt,
-    setTimeout, clearTimeout, setInterval: () => 0, clearInterval: () => {},
+    setTimeout: () => 0, clearTimeout, setInterval: () => 0, clearInterval: () => {},
     AbortController, TextEncoder,
     document: {
       querySelector: () => el(),
@@ -87,6 +87,21 @@ function extract(path) {
   assert.ok(sanitized[0].high >= sanitized[0].close, 'sanitizeBars widens high to cover close');
   const csv = vm.runInContext(`parseCSV('a,b\\n"x,y",2\\n')`, ctx);
   assert.equal(csv[1][0], 'x,y', 'quoted CSV fields survive commas');
+  const sim = vm.runInContext(`(() => {
+    const banner = document.querySelector('#simwarn');
+    const initiallySimulated = !isReal('NABIL');
+    const tradeOnSimulated = trade('B', 10);
+    updateSimWarn();
+    const shownOnSimulated = banner.hidden === false && banner.textContent.includes('Simulated') && banner.textContent.includes('DIFFER');
+    PROV['NABIL'] = 'server OHLCV';
+    updateSimWarn();
+    const hiddenOnReal = banner.hidden === true;
+    return { initiallySimulated, tradeOnSimulated, shownOnSimulated, hiddenOnReal };
+  })()`, ctx);
+  assert.equal(sim.initiallySimulated, true, 'default charts bars are simulated');
+  assert.equal(sim.tradeOnSimulated, undefined, 'paper trade refused while simulated data is shown');
+  assert.equal(sim.shownOnSimulated, true, 'simulated-data warning banner is visible');
+  assert.equal(sim.hiddenOnReal, true, 'banner hides once real bars replace the demo series');
 }
 
 // --- technical-analysis.html ---
@@ -103,6 +118,17 @@ function extract(path) {
   assert.ok(out.atr > 0, 'ATR positive on fixture');
   assert.ok(out.rsi >= 0 && out.rsi <= 100, 'RSI within [0,100]');
   assert.ok(out.sma20 > 0, 'SMA computes');
+  const taSim = vm.runInContext(`(() => {
+    const banner = document.querySelector('#simwarn');
+    sym = 'NABIL'; delete DB['NABIL']; delete SRC['NABIL'];
+    analyze();
+    const shownOnDemo = banner.hidden === false && banner.textContent.includes('Simulated') && banner.textContent.includes('DIFFER');
+    DB['NABIL'] = ${JSON.stringify(series(50))}; SRC['NABIL'] = 'Live OHLCV';
+    analyze();
+    return { shownOnDemo, hiddenOnReal: banner.hidden === true };
+  })()`, ctx);
+  assert.equal(taSim.shownOnDemo, true, 'TA simulated-data warning banner is visible on demo bars');
+  assert.equal(taSim.hiddenOnReal, true, 'TA banner hides once real bars are loaded');
 }
 
 console.log('Charts page tests passed');

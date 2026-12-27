@@ -26,6 +26,7 @@ aside{width:230px;border-left:1px solid var(--b);max-height:calc(58vh + 230px);o
 #sig{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;padding:6px 10px;border-bottom:1px solid var(--b);font-size:12px;background:color-mix(in srgb,var(--p) 55%,transparent)}
 #sig .reasons{display:flex;flex-wrap:wrap;gap:4px 8px;color:var(--m)}#tr{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;padding:8px 10px;border-top:1px solid var(--b)}#tr>div{width:100%;color:var(--m);font-size:12px}#tr input{background:var(--p);color:var(--t);border:1px solid var(--b);border-radius:6px;padding:4px}#pf table{width:100%;border-collapse:collapse;font-size:12px}#pf td,#pf th{padding:3px 6px;text-align:right;border-bottom:1px solid var(--b)}#pf td:first-child,#pf th:first-child{text-align:left}footer{padding:8px 10px;color:var(--m);font-size:12px}
 @media(max-width:760px){main{flex-direction:column}aside{width:100%;border-left:0;max-height:260px}}
+#simwarn{padding:8px 12px;font-weight:700;font-size:13px;background:#9a6700;color:#fff;border-bottom:1px solid var(--b)}
 </style></head><body>
 <header>
 <b>📈 NEPSE Charts</b>
@@ -39,6 +40,7 @@ aside{width:230px;border-left:1px solid var(--b);max-height:calc(58vh + 230px);o
 <button id="sync-btn" title="Fetch real OHLCV prices">⟳ Sync real prices</button>
 <input id="au" placeholder="NepseAPI URL" size="20"><button id="api">Fetch</button><label class="btn">Import JSON<input type="file" id="js" accept=".json,application/json" hidden></label><input type="date" id="ld" title="Trading date for fetched data">
 </header>
+<div id="simwarn" role="alert" hidden></div>
 <div id="ind">
 <label><input type="checkbox" data-i="sma20"> SMA 20</label><label><input type="checkbox" data-i="sma50" checked> SMA 50</label><label><input type="checkbox" data-i="sma200"> SMA 200</label><label><input type="checkbox" data-i="ema21"> EMA 21</label><label><input type="checkbox" data-i="bb"> Bollinger</label><label><input type="checkbox" data-i="cir" checked> ±10% circuit</label>
 </div>
@@ -109,7 +111,12 @@ const link=(a,b)=>a.timeScale().subscribeVisibleLogicalRangeChange(r=>{if(r&&!lk
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change',()=>{const o=base();chart.applyOptions(o);sub.applyOptions(o);render()});
 const al=(T,a)=>T.map((t,i)=>a[i]==null?{time:t}:{time:t,value:a[i]});
 function line(ch,T,a,color,w=1){const s=ch.addLineSeries({color,lineWidth:w,priceLineVisible:false,lastValueVisible:false,crosshairMarkerVisible:false});s.setData(al(T,a));return s}
+function updateSimWarn(){
+ const el=$('#simwarn');if(!el)return;const real=isReal(sym);el.hidden=real;
+ if(!real)el.textContent='⚠️ Simulated (demo) data for '+sym+' — this chart is generated for practice and design, and its prices, changes and volumes MAY DIFFER from real NEPSE figures. Do not trade on these numbers. Use “⟳ Sync real prices” or Import CSV/JSON for real data; signals and paper trading stay disabled while simulated data is shown.';
+}
 function render(){
+ updateSimWarn();
  const d=agg(rp==null?DB[sym]:DB[sym].slice(0,rp),tf);cur=d;const T=d.map(x=>x.time),C=d.map(x=>x.close),up=css('--up'),dn=css('--dn');
  if(cs)chart.removeSeries(cs);
  if(ct==='c'||ct==='b'){cs=ct==='c'?chart.addCandlestickSeries({upColor:up,downColor:dn,borderVisible:false,wickUpColor:up,wickDownColor:dn}):chart.addBarSeries({upColor:up,downColor:dn});cs.setData(d)}

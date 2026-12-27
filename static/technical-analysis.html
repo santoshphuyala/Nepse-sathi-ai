@@ -35,6 +35,7 @@ table{width:100%;border-collapse:collapse;background:var(--card);border:1px soli
 th,td{padding:10px 12px;text-align:left;border-bottom:1px solid var(--b)}th{background:var(--p);font-size:12px;color:var(--m);text-transform:uppercase;letter-spacing:.04em}
 footer{padding:16px;text-align:center;color:var(--m);font-size:12px;border-top:1px solid var(--b);margin-top:24px}
 a.link{color:var(--ac);text-decoration:none;font-weight:600;font-size:13px}
+#simwarn{background:#9a6700;color:#fff;border-radius:10px;padding:10px 14px;font-weight:700;margin-bottom:14px;font-size:13.5px}
 </style></head><body>
 <header>
   <h1>📊 Advanced Technical Analysis</h1>
@@ -46,6 +47,7 @@ a.link{color:var(--ac);text-decoration:none;font-weight:600;font-size:13px}
   <button id="sync-btn" title="Fetch real OHLCV prices">⟳ Sync real prices</button>
 </header>
 <main>
+  <div id="simwarn" role="alert" hidden></div>
   <div class="summary" id="summary"></div>
   <h2 class="sec">Live Technical Indicators &amp; Signals</h2>
   <div class="grid" id="cards"></div>
@@ -144,6 +146,7 @@ const badge=s=>`<span class="badge ${s==='BUY'?'buy':s==='SELL'?'sell':'neu'}">$
 function analyze(){
  const raw=getBars(sym),source=SRC[sym]||'Demo OHLCV',d=agg(raw,tf),n=d.length;
  const isDemo=source==='Demo OHLCV';
+ const sw=$('#simwarn');if(sw){sw.hidden=!isDemo;if(isDemo)sw.textContent='⚠️ Simulated demo data for '+sym+' — every indicator, signal and pivot level below is computed from generated practice prices and MAY DIFFER from real market figures. Sync real prices (or open this page via the server) before relying on any number here.'}
  if(n<20){$('#summary').innerHTML=`<div class="stat"><small>${esc(sym)} · ${esc(SYMS[sym][0])}</small><b>Not enough ${tf} bars</b><div style="font-size:13px;color:var(--m)">${n} bars available; at least 20 are required for this timeframe.</div></div>`;$('#cards').innerHTML='';$('#pivot-box').innerHTML='';return}
  const C=d.map(x=>x.close),price=C[n-1],prev=C[n-2]||price,chg=(price-prev)/prev*100;
  const s20=sma(C,20)[n-1],s50=sma(C,Math.min(50,n))[n-1],s200=sma(C,Math.min(200,n))[n-1],e9=ema(C,9)[n-1],e21=ema(C,21)[n-1],e50=ema(C,Math.min(50,n))[n-1];

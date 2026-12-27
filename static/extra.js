@@ -14,11 +14,17 @@ async function getEvents(){
   agm:all.filter(x=>/\b(AGM|SGM)\b|General Meeting/i.test(x.t)&&!/minute/i.test(x.t)),
   right:all.filter(x=>/right share/i.test(x.t+x.b)),
   ipo:[...up.map(ipo),...old.map(ipo)]}}
+
+function divCalendar(){if(!EV||!Array.isArray(EV.div)||!EV.div.length)return'';const today=new Date().toISOString().slice(0,10),lo=new Date(Date.now()-30*864e5).toISOString().slice(0,10);
+ const bcOf=b=>{const m=String(b||'').match(/Book Clos\w* Date:\s*(\d{1,2})\/(\d{1,2})\/(\d{4})/i);if(m)return `${m[3]}-${m[1].padStart(2,'0')}-${m[2].padStart(2,'0')}`;const n=String(b||'').match(/(\d{4}-\d{2}-\d{2})/);return n?n[1]:''};
+ const rows=EV.div.map(x=>({x,bc:bcOf(x.b)})).filter(y=>y.bc&&y.bc>=lo).sort((a,b)=>a.bc.localeCompare(b.bc)).slice(0,25);
+ if(!rows.length)return'';
+ return `<section class="box"><h2>${T('Dividend & bonus calendar','लाभांश/बोनस क्यालेन्डर')}</h2>${rows.map(y=>`<div class="row"><span><b>${esc(y.x.s)}</b> ${esc(y.x.t)}</span><span>${T('Book close','बुक क्लोज')} ${esc(calendarFormat(y.bc,calendarMode,ne))} ${y.bc>=today?'🔔':''}</span></div>`).join('')}<p><small>${T('From the notice feed — confirm with the official announcement.','सूचना फिडबाट — आधिकारिक घोषणासँग पुष्टि गर्नुहोस्।')}</small></p></section>`}
 function events(v){
  if(!EV){v.innerHTML=`<p>${T('Loading notices…','सूचना ल्याउँदै…')}</p>`;getEvents().then(render).catch(()=>v.innerHTML=`<p>${T('Could not load notices. Check internet and reopen this tab.','सूचना ल्याउन सकिएन।')}</p>`);return}
  const mine=[...get('port'),...acct().hold].map(h=>h.s),today=new Date().toISOString().slice(0,10);
  const list=EV[kind].filter(x=>(!noticeFrom||x.d>=noticeFrom)&&(!noticeTo||x.d<=noticeTo)).slice().sort((a,b)=>mine.includes(b.s)-mine.includes(a.s)).slice(0,40);
- v.innerHTML=`${EV.partial?`<p>${T('Some notice feeds are unavailable; results are incomplete.','केही सूचना स्रोत उपलब्ध छैनन्।')}</p>`:''}<div class="chips">${[['div','Dividend & bonus','लाभांश/बोनस'],['agm','AGM/SGM','साधारण सभा'],['right','Right share','हकप्रद'],['ipo','IPO','आईपीओ']].map(k=>`<button data-k="${k[0]}" class="${kind==k[0]?'on':''}">${T(k[1],k[2])}</button>`).join('')}</div><div class="date-filters">${calendarPicker("from",T("From","देखि"),noticeFrom,calendarMode,ne)}${calendarPicker("to",T("To","सम्म"),noticeTo,calendarMode,ne)}</div><div class="box">${list.map(x=>{
+ v.innerHTML=divCalendar()+`${EV.partial?`<p>${T('Some notice feeds are unavailable; results are incomplete.','केही सूचना स्रोत उपलब्ध छैनन्।')}</p>`:''}<div class="chips">${[['div','Dividend & bonus','लाभांश/बोनस'],['agm','AGM/SGM','साधारण सभा'],['right','Right share','हकप्रद'],['ipo','IPO','आईपीओ']].map(k=>`<button data-k="${k[0]}" class="${kind==k[0]?'on':''}">${T(k[1],k[2])}</button>`).join('')}</div><div class="date-filters">${calendarPicker("from",T("From","देखि"),noticeFrom,calendarMode,ne)}${calendarPicker("to",T("To","सम्म"),noticeTo,calendarMode,ne)}</div><div class="box">${list.map(x=>{
   const bc=x.b.match(/Book Clos\w* Date:\s*(\d+)\/(\d+)\/(\d{4})/i),iso=bc?`${bc[3]}-${bc[1].padStart(2,0)}-${bc[2].padStart(2,0)}`:(x.b.match(/(?:Book close|बुक क्लोज): (\d{4}-\d\d-\d\d)/)||[])[1];
   return `<div class="row" ${data.some(s=>s.symbol==x.s)?`data-s="${esc(x.s)}"`:''}><div><b>${esc(x.s)} ${mine.includes(x.s)?'⭐':''} ${iso>=today?'🔔':''}</b><div>${esc(x.t)}</div><small>${esc(calendarFormat(x.d,calendarMode,ne))} · ${esc(noticeBody(x.b).slice(0,220))}</small></div></div>`}).join('')||`<p>${T('No notices found','सूचना छैन')}</p>`}</div><p><small>⭐ ${T('you hold it','तपाईंसँग छ')} · 🔔 ${T('book close is coming','बुक क्लोज आउँदै')}. ${T('Confirm on NEPSE before acting.','निर्णय अघि नेप्सेमा पुष्टि गर्नुहोस्।')}</small></p>`}
 function noticeBody(body){return String(body||'').replace(/\b(\d{4}-\d{2}-\d{2})\b/g,x=>calendarFormat(x,calendarMode,ne)).replace(/\b(\d{1,2})\/(\d{1,2})\/(\d{4})\b/g,(_,m,d,y)=>calendarFormat(`${y}-${m.padStart(2,'0')}-${d.padStart(2,'0')}`,calendarMode,ne))}
@@ -52,4 +58,84 @@ function paper(v){
   a.log.push(`${date||''} ${side} ${q} ${s.symbol} @ ${s.price}`);put('paper',a);render()};
  $('#pb').onclick=()=>trade('BUY');$('#pso').onclick=()=>trade('SELL');
  $('#rst').onclick=()=>{if(confirm(T('Reset paper account?','रिसेट गर्ने?'))){put('paper',{cash:1e6,hold:[],log:[]});render()}};
+}
+// --- Pure helpers for market pulse, screener, planner and SIP (FEATURE-IDEAS) ---
+const pctCh = x => (x > 0 ? '+' : '') + x.toFixed(2) + '%';
+const dayName = d => { const s = String(d || '').slice(0, 10); return /^\d{4}-\d{2}-\d{2}$/.test(s) ? ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][new Date(s + 'T00:00:00Z').getUTCDay()] : ''; };
+function addTradingDays(dateStr, n, holidays = []) { const hol = new Set(holidays); let d = new Date(String(dateStr) + 'T00:00:00Z'); if (isNaN(d)) return ''; let left = n; while (left > 0) { d.setUTCDate(d.getUTCDate() + 1); const wd = d.getUTCDay(); if (wd <= 4 && !hol.has(d.toISOString().slice(0, 10))) left--; } return d.toISOString().slice(0, 10); }
+function marketPulse(stocks) {
+  const adv = stocks.filter(s => s.change > 0).length, dec = stocks.filter(s => s.change < 0).length;
+  const total = adv + dec, circ = stocks.filter(s => Math.abs(s.circuit_streak || 0) >= 1);
+  const sumAmt = stocks.reduce((a, s) => a + (s.amount || 0), 0);
+  const sumTurn20 = stocks.reduce((a, s) => a + (s.turnover20 || 0), 0);
+  return {
+    advancers: adv, decliners: dec, unchanged: stocks.length - total,
+    advPct: total ? Math.round(adv / total * 100) : 0,
+    advDec: total ? +(adv / dec || adv).toFixed(2) : 0,
+    circuitsUp: circ.filter(s => s.circuit_streak > 0).length,
+    circuitsDown: circ.filter(s => s.circuit_streak < 0).length,
+    turnover: sumAmt, turnoverVs20: sumTurn20 ? +(sumAmt / sumTurn20).toFixed(2) : 0,
+    topTurnover: [...stocks].sort((a, b) => (b.amount || 0) - (a.amount || 0)).slice(0, 5),
+    topGainers: [...stocks].sort((a, b) => b.change - a.change).slice(0, 5),
+    topLosers: [...stocks].sort((a, b) => a.change - b.change).slice(0, 5),
+    gapUps: stocks.filter(s => s.gap_pct >= 2).sort((a, b) => b.gap_pct - a.gap_pct).slice(0, 5),
+    gapDowns: stocks.filter(s => s.gap_pct <= -2).sort((a, b) => a.gap_pct - b.gap_pct).slice(0, 5),
+    lockedList: circ,
+  };
+}
+function parseCorporateAction(text) {
+  const t = String(text || '').replace(/\s+/g, ' ');
+  const bookclose = (t.match(/book clos[^.]*?(\d{4}-\d{2}-\d{2})/i) || [])[1] || '';
+  const bonus = (t.match(/(\d+(?:\.\d+)?)\s*%\s*bonus/i) || [])[1] || '';
+  const cashM = t.match(/(\d+(?:\.\d+)?)\s*%\s*cash/i) || t.match(/(?:cash(?:\s+dividend)?|dividend)[^.]*?(\d+(?:\.\d+)?)\s*%?(?=\s*(?:per|of|,|\.|$))/i);
+  const cash = (cashM || [])[1] || '';
+  const rights = (t.match(/rights[^.]*?(\d+(?:\.\d+)?)\s*%\s*rights/i) || [])[1] || '';
+  return { bookclose, bonus: bonus ? +bonus : null, cash: cash ? +cash : null, rights: rights ? +rights : null };
+}
+function taxPlan(rows, bsYearOf) {
+  const lots = new Map(), realized = {};
+  const sorted = [...rows].sort((a, b) => a.date.localeCompare(b.date) || (a.kind === 'buy' ? -1 : 1));
+  for (const x of sorted) {
+    const k = x.owner + '|' + x.symbol;
+    if (!lots.has(k)) lots.set(k, []);
+    const q = lots.get(k), y = bsYearOf(x.date);
+    if (x.kind === 'buy' || x.kind === 'rights') q.push({ units: x.units, cost: x.units * x.price + x.fees, date: x.date });
+    else if (x.kind === 'bonus') q.push({ units: x.units, cost: 0, date: x.date });
+    else if (x.kind === 'sell') {
+      let left = x.units, proceeds = x.units * x.price - x.fees;
+      if (!realized[y]) realized[y] = { gain: 0, tax: 0, units: 0, exempt: true };
+      realized[y].units += x.units;
+      while (left > 1e-9 && q.length) {
+        const lot = q[0], take = Math.min(lot.units, left), costPart = lot.cost * (take / lot.units);
+        const gainPart = (proceeds * (take / x.units)) - costPart;
+        const holdYears = (new Date(x.date) - new Date(lot.date)) / 315576e5;
+        realized[y].gain += gainPart;
+        if (gainPart > 0) realized[y].tax += gainPart * (holdYears > 1 ? 0.05 : 0.075); // per-lot CGT: >1y 5%, <=1y 7.5%
+        if (holdYears <= 1) realized[y].exempt = false;
+        lot.units -= take; lot.cost -= costPart; left -= take;
+        if (lot.units <= 1e-9) q.shift();
+      }
+      if (left > 1e-9) realized[y].gain += proceeds * (left / x.units);
+    }
+  }
+  for (const y of Object.keys(realized)) {
+    const g = realized[y].gain;
+    if (!(g > 0)) realized[y].tax = 0;
+    realized[y].rate = g > 0 ? +(realized[y].tax / g * 100).toFixed(1) : 5; // blended rate for display
+  }
+  return realized;
+}
+function sipSimulate(closes, monthly, months) {
+  if (!Array.isArray(closes) || closes.length < 2 || !(monthly > 0) || !(months > 0)) return null;
+  const n = Math.min(Math.floor(months), Math.floor((closes.length - 1) / 21));
+  if (n < 1) return null;
+  let units = 0, invested = 0; const series = [];
+  for (let k = 1; k <= n; k++) {
+    const px = closes[closes.length - 1 - (n - k) * 21];
+    if (!(px > 0)) continue;
+    units += monthly / px; invested += monthly;
+    series.push({ month: k, invested, value: Math.round(units * px), price: +px.toFixed(1) });
+  }
+  const lastPx = closes[closes.length - 1], value = units * lastPx;
+  return { months: series.length, invested, units: +units.toFixed(2), value: Math.round(value), gain: Math.round(value - invested), xirrAnn: invested ? +(((value / invested) ** (12 / Math.max(series.length, 1)) - 1) * 100).toFixed(1) : 0, series };
 }

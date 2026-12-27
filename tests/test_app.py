@@ -417,3 +417,27 @@ def test_vendored_lightweight_charts_is_served_locally():
     script = client.get('/lightweight-charts.js')
     assert script.status_code == 200
     assert 'Lightweight Charts' in script.text[:2000]
+
+def test_load_market_extras_circuit_gap_and_turnover():
+    df = prices(count=80)
+    # Last two closes jump exactly +10% each day (circuit streak), with a
+    # gap-up open on the final bar vs the previous close.
+    closes = list(df['close'])
+    closes[-2] = closes[-3] * 1.10
+    closes[-1] = closes[-2] * 1.10
+    df['close'] = closes
+    df['open'] = [c - 1 for c in closes]
+    df.loc[df.index[-1], 'open'] = closes[-2] * 1.05  # +5% gap vs previous close
+    df['high'] = [c + 2 for c in closes]
+    df['low'] = [c - 2 for c in closes]
+    df['traded_amount'] = [2000000] * len(df)
+    snap = main.load(archive({'NABIL': df.to_csv(index=False)}))
+    st = snap['stocks']['NABIL']
+    assert st['circuit_streak'] == 2
+    assert st['gap_pct'] == pytest.approx(5.0, abs=0.6)
+    assert st['turnover20'] == 2000000
+    assert st['amount'] == 2000000
+    assert st['vol_ratio'] == 1.0
+    assert st['high52'] >= st['high20'] > 0
+    assert st['ma50'] > 0 and st['weekly_trend'] in ('up', 'down', 'flat')
+    assert st['locked'] is False

@@ -1,0 +1,54 @@
+name: Build signed release
+# Signed-release Android builds only (no debug APKs):
+# - automatically after a merge to main that touches the Android app files
+# - on demand via the "Run workflow" button in the Actions tab
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'android/**'
+      - 'nepse-sathi-mobile.html'
+      - 'index.html'
+      - 'static/charts.html'
+permissions:
+  contents: read
+concurrency:
+  group: android-signed-release-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  signed-release:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Install Android SDK
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-35' 'build-tools;35.0.0'
+      - name: Decode signing keystore from GitHub secrets
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          missing=""
+          for v in ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD; do
+            if [ -z "${!v}" ]; then missing="$missing $v"; fi
+          done
+          if [ -n "$missing" ]; then echo "::error::Missing GitHub secret(s):$missing - add them under Settings > Secrets and variables > Actions (ANDROID_KEYSTORE_BASE64 is the base64-encoded .p12 keystore)."; exit 1; fi
+          STORE_PATH="$RUNNER_TEMP/release-keystore.p12"
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 -d > "$STORE_PATH"
+          { echo "ANDROID_KEYSTORE_PATH=$STORE_PATH"; echo "ANDROID_KEYSTORE_PASSWORD=$ANDROID_KEYSTORE_PASSWORD"; echo "ANDROID_KEY_ALIAS=$ANDROID_KEY_ALIAS"; echo "ANDROID_KEY_PASSWORD=$ANDROID_KEY_PASSWORD"; } >> "$GITHUB_ENV"
+      - name: Build signed release APK
+        working-directory: android
+        run: ./gradlew --no-daemon verifyReleaseSigning assembleRelease
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: nepse-sathi-signed-release-apk
+          path: android/app/build/outputs/apk/release/app-release.apk
+          if-no-files-found: error
+          retention-days: 90

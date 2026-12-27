@@ -20,4 +20,13 @@ for(const [density,size] of [['mdpi',48],['hdpi',72],['xhdpi',96],['xxhdpi',144]
   assert.equal(png.readUInt32BE(16),size);assert.equal(png.readUInt32BE(20),size);
 }
 assert.match(fs.readFileSync('android/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml','utf8'), /adaptive-icon/);
+const signedWf=fs.readFileSync('.github/workflows/android-signed-release.yml','utf8');
+assert.match(signedWf,/^name: Build signed release$/m);
+assert.match(signedWf,/workflow_dispatch:/);
+assert.match(signedWf,/branches: \[main\]/);
+assert.match(signedWf,/verifyReleaseSigning assembleRelease/);
+assert.match(signedWf,/nepse-sathi-signed-release-apk/);
+assert.match(signedWf,/retention-days: 90/);
+assert.doesNotMatch(signedWf,/assembleDebug/);
+assert.ok(!fs.existsSync('.github/workflows/android-debug.yml'),'debug workflow must stay replaced by the signed-release workflow');
 console.log('Android packaging source checks passed');

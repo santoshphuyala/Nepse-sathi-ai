@@ -44,7 +44,7 @@ a.link{color:var(--ac);text-decoration:none;font-weight:600;font-size:13px}
   <input id="sym" list="sym-list" placeholder="Search symbol" autocomplete="off" style="width:130px">
   <datalist id="sym-list"></datalist>
   <div class="seg" id="tf"><button data-v="D" class="on">Daily</button><button data-v="W">Weekly</button><button data-v="M">Monthly</button></div>
-  <button id="sync-btn" title="Fetch real OHLCV prices">⟳ Sync real prices</button>
+  <button id="sync-btn" title="Fetch real OHLCV prices">⟳ Sync real prices</button><label style="font-size:13px" title="Approximate: back-scales bars before overnight gaps of 12%+ (assumed bonus/rights). Verify with notices."><input type="checkbox" id="adj"> Adjusted (approx)</label>
 </header>
 <main>
   <div id="simwarn" role="alert" hidden></div>
@@ -130,6 +130,11 @@ const sma=(c,n)=>{let s=0;return c.map((v,i)=>{s+=v;if(i>=n)s-=c[i-n];return i>=
 const ema=(c,n)=>{const k=2/(n+1);let e;return c.map((v,i)=>{e=i?v*k+e*(1-k):v;return i>=n-1?e:null})};
 const rsi=(c,n=14)=>{const o=c.map(()=>null);let g=0,l=0;for(let i=1;i<c.length;i++){const ch=c[i]-c[i-1],G=Math.max(ch,0),L=Math.max(-ch,0);if(i<=n){g+=G/n;l+=L/n}else{g=(g*(n-1)+G)/n;l=(l*(n-1)+L)/n}if(i>=n)o[i]=l?100-100/(1+g/l):100}return o};
 const trArr=d=>d.map((x,i)=>{if(!i)return x.high-x.low;const pv=d[i-1].close;return Math.max(x.high-x.low,Math.abs(x.high-pv),Math.abs(x.low-pv))});
+function calcPivots(b){const p=(b.high+b.low+b.close)/3,r=b.high-b.low;return{p:rd(p),r1:rd(2*p-b.low),r2:rd(p+r),s1:rd(2*p-b.high),s2:rd(p-r)}}
+// Approximate adjustment: treat overnight gaps >=12% (beyond the 10% circuit)
+// as bonus/rights/split events and back-scale earlier bars by open/prev-close.
+// Verify with official notices before relying on adjusted levels.
+function adjustBars(bars){const n=bars.length;if(n<2)return bars;const f=new Array(n).fill(1);let cum=1;for(let i=n-1;i>=1;i--){f[i]=cum;const pc=bars[i-1].close,op=bars[i].open;if(pc>0&&op>0&&Math.abs(op/pc-1)>=0.12)cum*=op/pc}f[0]=cum;return bars.map((b,i)=>({time:b.time,open:rd(b.open*f[i]),high:rd(b.high*f[i]),low:rd(b.low*f[i]),close:rd(b.close*f[i]),volume:Math.round(b.volume/Math.max(f[i],1e-9))}))}
 function atrSeries(d,n=14){const tr=trArr(d),o=d.map(()=>null);let s=0;for(let i=0;i<d.length;i++){if(i<n){s+=tr[i];if(i===n-1)o[i]=s/n}else o[i]=(o[i-1]*(n-1)+tr[i])/n}return o}
 function supertrend(d,p=10,m=3){const atr=atrSeries(d,p);let dir=1,ub=0,lb=0,st=0;for(let i=p;i<d.length;i++){const hl=(d[i].high+d[i].low)/2,bu=hl+m*atr[i],bl=hl-m*atr[i];
  ub=(i===p||bu<ub||d[i-1].close>ub)?bu:ub;lb=(i===p||bl>lb||d[i-1].close<lb)?bl:lb;
@@ -144,7 +149,7 @@ function adxCalc(d,n=14){const tr=trArr(d);let pDM=[0],nDM=[0];for(let i=1;i<d.l
 let sym='NABIL',tf='D';
 const badge=s=>`<span class="badge ${s==='BUY'?'buy':s==='SELL'?'sell':'neu'}">${s}</span>`;
 function analyze(){
- const raw=getBars(sym),source=SRC[sym]||'Demo OHLCV',d=agg(raw,tf),n=d.length;
+ const raw0=getBars(sym),raw=$('#adj')?.checked?adjustBars(raw0):raw0,source=SRC[sym]||'Demo OHLCV',d=agg(raw,tf),n=d.length;
  const isDemo=source==='Demo OHLCV';
  const sw=$('#simwarn');if(sw){sw.hidden=!isDemo;if(isDemo)sw.textContent='⚠️ Simulated demo data for '+sym+' — every indicator, signal and pivot level below is computed from generated practice prices and MAY DIFFER from real market figures. Sync real prices (or open this page via the server) before relying on any number here.'}
  if(n<20){$('#summary').innerHTML=`<div class="stat"><small>${esc(sym)} · ${esc(SYMS[sym][0])}</small><b>Not enough ${tf} bars</b><div style="font-size:13px;color:var(--m)">${n} bars available; at least 20 are required for this timeframe.</div></div>`;$('#cards').innerHTML='';$('#pivot-box').innerHTML='';return}
@@ -185,6 +190,7 @@ function analyze(){
  const pv=d[n-2]||d[n-1],pp=(pv.high+pv.low+pv.close)/3,r1=2*pp-pv.low,s1=2*pp-pv.high,r2=pp+(pv.high-pv.low),s2=pp-(pv.high-pv.low);
  $('#pivot-box').innerHTML=`<div class="pivots"><div><small>S2</small><b class="up">${fp(s2)}</b></div><div><small>S1</small><b class="up">${fp(s1)}</b></div><div><small>Pivot (PP)</small><b>${fp(pp)}</b></div><div><small>R1</small><b class="dn">${fp(r1)}</b></div><div><small>R2</small><b class="dn">${fp(r2)}</b></div></div>`;
 }
+$('#adj').onchange=()=>analyze();
 function fillDropdown(){const sc=$('#sec').value,keys=Object.keys(SYMS).filter(s=>!sc||(SECTOR_OF[s]||SYMS[s][0])===sc).sort();
  $('#sym-list').innerHTML=keys.map(s=>`<option value="${esc(s)}">${esc(SYMS[s][0])}</option>`).join('');
  if(document.activeElement!==$('#sym'))$('#sym').value=sym}

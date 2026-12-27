@@ -86,6 +86,22 @@ class StockInfo(BaseModel):
     stop: float
     target: float
     why: list[Why]
+    # Scanner/insight fields (optional for backward compatibility with older snapshots)
+    ma50: float | None = None
+    open: float | None = None
+    high: float | None = None
+    low: float | None = None
+    volume: int | None = None
+    amount: float | None = None
+    turnover20: float | None = None
+    vol_ratio: float | None = None
+    gap_pct: float | None = None
+    circuit_streak: int = 0
+    locked: bool = False
+    high20: float | None = None
+    high52: float | None = None
+    low52: float | None = None
+    weekly_trend: str = "flat"
 
 class HistoryPoint(BaseModel):
     d: str
@@ -200,6 +216,51 @@ def analyse(df):
             "score": score, "signal": "BUY" if score >= 40 else "SELL" if score <= -30 else "HOLD",
             "stop": round(float(max(price-2*atr, 0.1)), 1), "target": round(float(price+3*atr), 1), "why": why}, history
 
+def _market_extras(df):
+    """Scanner fields derived from the tail of a symbol's daily bars.
+
+    Circuit = close at >= +9.95% / <= -9.95% vs previous close (NEPSE trades
+    1-decimal ticks, so 10.0% exactly can round to 9.9x). Streak counts
+    consecutive circuit closes ending today (signed: +upper, -lower).
+    Weekly trend groups bars into Sun-Thu weeks (week ending Thursday).
+    """
+    close = df["close"]
+    last = df.iloc[-1]
+    prev_close = float(close.iloc[-2]) if len(close) > 1 else float(last["close"])
+    streak = 0
+    closes = close.to_numpy(dtype=float)
+    for i in range(len(closes) - 1, 0, -1):
+        if closes[i - 1] <= 0:
+            break
+        pct = (closes[i] / closes[i - 1] - 1) * 100
+        step = 1 if pct >= 9.95 else -1 if pct <= -9.95 else 0
+        if step == 0 or (streak and (streak > 0) != (step > 0)):
+            break
+        streak += step
+    weekly = df.resample("W-THU", on="published_date")["close"].last().dropna()
+    if len(weekly) >= 10:
+        wlast, wavg = float(weekly.iloc[-1]), float(weekly.tail(10).mean())
+        weekly_trend = "up" if wlast > wavg * 1.001 else "down" if wlast < wavg * 0.999 else "flat"
+    else:
+        weekly_trend = "flat"
+    r1 = [round(float(last[c]), 1) for c in ("open", "high", "low", "close")]
+    vol20 = float(df["traded_quantity"].tail(20).mean())
+    return {
+        "ma50": round(float(close.rolling(50).mean().iloc[-1]), 1),
+        "open": r1[0], "high": r1[1], "low": r1[2],
+        "volume": int(last["traded_quantity"]),
+        "amount": round(float(last["traded_amount"]), 0),
+        "turnover20": round(float(df["traded_amount"].tail(20).mean()), 0),
+        "vol_ratio": round(float(df["traded_quantity"].tail(5).mean() / max(vol20, 1)), 2),
+        "gap_pct": round(float((float(last["open"]) / prev_close - 1) * 100), 2) if prev_close else None,
+        "circuit_streak": int(streak),
+        "locked": len(set(r1)) == 1,
+        "high20": round(float(df["high"].tail(20).max()), 1),
+        "high52": round(float(df["high"].tail(250).max()), 1),
+        "low52": round(float(df["low"].tail(250).min()), 1),
+        "weekly_trend": weekly_trend,
+    }
+
 def load(blob):
     frames = {}
     required = ["published_date", "close", "high", "low", "traded_quantity", "traded_amount"]
@@ -257,7 +318,7 @@ def load(blob):
              "low": round(float(r.low), 1), "close": round(float(r.close), 1), "volume": int(r.traded_quantity)}
             for r, op in zip(df.itertuples(), df["open"])
         ]
-        stocks[sym] = {"symbol": sym, "sector": SECTOR_OF.get(sym, "Unclassified"), "as_of": str(df.published_date.iloc[-1].date()), **info}
+        stocks[sym] = {"symbol": sym, "sector": SECTOR_OF.get(sym, "Unclassified"), "as_of": str(df.published_date.iloc[-1].date()), **info, **_market_extras(df)}
     if not stocks:
         raise ValueError("No eligible stocks found in the download")
     return {"date": str(latest.date()), "stocks": stocks, "history": history, "ohlcv": ohlcv,

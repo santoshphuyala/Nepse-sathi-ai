@@ -85,7 +85,9 @@ Notes:
 - CI (`.github/workflows/tests.yml`) runs ruff, pytest on 3.11/3.12 with a
   coverage floor, the JS suites, and `cargo test` for the desktop backup
   store. The Windows workflow builds the Tauri installer; the Android
-  workflow builds the debug APK.
+  **Build signed release** workflow builds the secret-signed release APK
+  after merges to `main` that touch the app files (or via its manual
+  Run workflow button) — there is no automatic debug APK build.
 
 ## Releases
 

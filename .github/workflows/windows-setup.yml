@@ -64,9 +64,23 @@ jobs:
         run: |
           if (-not (Get-Command osslsigncode -ErrorAction SilentlyContinue)) { choco install osslsigncode -y --no-progress }
           osslsigncode --version
+      - name: Point Tauri at the signing script (signed builds only)
+        if: inputs.signed
+        shell: pwsh
+        run: |
+          $confPath = "desktop/src-tauri/tauri.conf.json"
+          $conf = Get-Content $confPath -Raw | ConvertFrom-Json
+          $conf.bundle.windows | Add-Member -NotePropertyName signCommand -NotePropertyValue "cmd /C `"$env:GITHUB_WORKSPACE\desktop\src-tauri\sign.cmd`" %1" -Force
+          $conf | ConvertTo-Json -Depth 20 | Set-Content $confPath
       - name: Build Tauri Windows setup
         working-directory: desktop
-        run: npm run build:win
+        run: |
+          npm run build:win 2>&1 | Tee-Object -FilePath "$env:RUNNER_TEMP\build.log"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Surface build errors as annotations
+        if: failure()
+        run: |
+          if (Test-Path "$env:RUNNER_TEMP\build.log") { Get-Content "$env:RUNNER_TEMP\build.log" | Select-String -Pattern 'error\[|error:|failed|What went wrong|not recognized|Error:' | Select-Object -First 40 | ForEach-Object { echo "::error::$($_.Line)" }; Get-Content "$env:RUNNER_TEMP\build.log" -Tail 40 | ForEach-Object { echo "::error::$_" } }
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: nepse-sathi-windows-tauri-setup

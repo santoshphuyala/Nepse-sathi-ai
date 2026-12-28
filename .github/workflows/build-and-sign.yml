@@ -136,7 +136,7 @@ jobs:
           cache: true
 
       - if: env.KIND == 'js'
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: ${{ needs.detect.outputs.node }}
 
@@ -284,7 +284,7 @@ jobs:
             . -> target
 
       - if: env.KIND == 'tauri' && hashFiles('package.json') != ''
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: ${{ needs.detect.outputs.node }}
 

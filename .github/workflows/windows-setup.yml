@@ -54,8 +54,13 @@ jobs:
           if (-not $env:WINDOWS_CERTIFICATE_BASE64) { $missing += "WINDOWS_CERTIFICATE_BASE64" }
           if (-not $env:WINDOWS_CERTIFICATE_PASSWORD) { $missing += "WINDOWS_CERTIFICATE_PASSWORD" }
           if ($missing.Count -gt 0) { echo "::error::Missing GitHub secret(s): $($missing -join ', ') - add them under Settings > Secrets and variables > Actions (WINDOWS_CERTIFICATE_BASE64 is the base64-encoded .pfx code-signing certificate)."; exit 1 }
+          $b64 = $env:WINDOWS_CERTIFICATE_BASE64.Trim().Trim('"').Trim("'") -replace '\s', ''
+          try { $bytes = [Convert]::FromBase64String($b64) } catch { echo "::error::WINDOWS_CERTIFICATE_BASE64 is not valid base64. Re-encode the .pfx file as a single-line base64 string and update the secret."; exit 1 }
+          if ($bytes.Length -eq 0) { echo "::error::WINDOWS_CERTIFICATE_BASE64 decoded to 0 bytes - the secret value is empty or invalid."; exit 1 }
+          if ($bytes[0] -ne 0x30) { echo "::error::Decoded bytes do not look like a PKCS#12 (.pfx) file (first byte 0x$($bytes[0].ToString('X2')), expected 0x30). Make sure you base64-encoded the .pfx file itself."; exit 1 }
           $pfx = Join-Path $env:RUNNER_TEMP "nepse-sign.p12"
-          [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:WINDOWS_CERTIFICATE_BASE64))
+          [IO.File]::WriteAllBytes($pfx, $bytes)
+          echo "Decoded signing certificate: $($bytes.Length) bytes"
           "NEPSE_SIGN_PFX=$pfx" >> $env:GITHUB_ENV
           "NEPSE_SIGN_PASSWORD=$env:WINDOWS_CERTIFICATE_PASSWORD" >> $env:GITHUB_ENV
       - name: Ensure osslsigncode (signed builds only)

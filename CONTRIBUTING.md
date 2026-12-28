@@ -94,6 +94,10 @@ Notes:
 Version numbers currently live in `android/app/build.gradle`
 (`versionName`/`versionCode`), `desktop/src-tauri/Cargo.toml` and
 `desktop/src-tauri/tauri.conf.json` (all `1.0.0`), and `desktop/package.json`.
-Bump them together in the release commit. Rust dependencies are tracked by
+Bump them together in the release commit. The Windows setup can also be
+Authenticode-signed: dispatch the **Windows setup** workflow with
+`signed=true` after adding `WINDOWS_CERTIFICATE_BASE64` (base64-encoded
+`.pfx`) and `WINDOWS_CERTIFICATE_PASSWORD` repo secrets; signing runs via
+`desktop/src-tauri/sign.cmd` (osslsigncode) and is a no-op otherwise. Rust dependencies are tracked by
 Dependabot (cargo ecosystem, `desktop/src-tauri`); committing the generated
 `Cargo.lock` on the next Rust-touching change is welcome.

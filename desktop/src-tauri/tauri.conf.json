@@ -35,6 +35,7 @@
       "icons/icon.png"
     ],
     "windows": {
+      "signCommand": "sign.cmd %1",
       "webviewInstallMode": {
         "type": "downloadBootstrapper",
         "silent": true

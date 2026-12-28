@@ -1,6 +1,12 @@
 name: Windows setup
 on:
   workflow_dispatch:
+    inputs:
+      signed:
+        description: Authenticode-sign the setup with the WINDOWS_CERTIFICATE_* GitHub secrets
+        required: true
+        type: boolean
+        default: false
   push:
     paths: ['desktop/**', 'nepse-sathi-mobile.html', 'static/charts.html', 'static/technical-analysis.html', 'scripts/sync-standalone.cjs', '.github/workflows/windows-setup.yml']
   pull_request:
@@ -37,12 +43,47 @@ jobs:
         if: failure()
         run: |
           if (Test-Path "$env:RUNNER_TEMP\cargo-test.log") { Get-Content "$env:RUNNER_TEMP\cargo-test.log" | Select-String -Pattern '^(error|test result|failures:|thread .* panicked)' | Select-Object -First 40 | ForEach-Object { echo "::error::$($_.Line)" } }
+      - name: Require signing secrets (signed builds only)
+        if: inputs.signed
+        env:
+          WINDOWS_CERTIFICATE_BASE64: ${{ secrets.WINDOWS_CERTIFICATE_BASE64 }}
+          WINDOWS_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
+        shell: pwsh
+        run: |
+          $missing = @()
+          if (-not $env:WINDOWS_CERTIFICATE_BASE64) { $missing += "WINDOWS_CERTIFICATE_BASE64" }
+          if (-not $env:WINDOWS_CERTIFICATE_PASSWORD) { $missing += "WINDOWS_CERTIFICATE_PASSWORD" }
+          if ($missing.Count -gt 0) { echo "::error::Missing GitHub secret(s): $($missing -join ', ') - add them under Settings > Secrets and variables > Actions (WINDOWS_CERTIFICATE_BASE64 is the base64-encoded .pfx code-signing certificate)."; exit 1 }
+          $pfx = Join-Path $env:RUNNER_TEMP "nepse-sign.p12"
+          [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:WINDOWS_CERTIFICATE_BASE64))
+          "NEPSE_SIGN_PFX=$pfx" >> $env:GITHUB_ENV
+          "NEPSE_SIGN_PASSWORD=$env:WINDOWS_CERTIFICATE_PASSWORD" >> $env:GITHUB_ENV
+      - name: Ensure osslsigncode (signed builds only)
+        if: inputs.signed
+        shell: pwsh
+        run: |
+          if (-not (Get-Command osslsigncode -ErrorAction SilentlyContinue)) { choco install osslsigncode -y --no-progress }
+          osslsigncode --version
+      - name: Point Tauri at the signing script (signed builds only)
+        if: inputs.signed
+        shell: pwsh
+        run: |
+          $confPath = "desktop/src-tauri/tauri.conf.json"
+          $conf = Get-Content $confPath -Raw | ConvertFrom-Json
+          $conf.bundle.windows | Add-Member -NotePropertyName signCommand -NotePropertyValue "cmd /C `"$env:GITHUB_WORKSPACE\desktop\src-tauri\sign.cmd`" %1" -Force
+          $conf | ConvertTo-Json -Depth 20 | Set-Content $confPath
       - name: Build Tauri Windows setup
         working-directory: desktop
-        run: npm run build:win
+        run: |
+          npm run build:win 2>&1 | Tee-Object -FilePath "$env:RUNNER_TEMP\build.log"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Surface build errors as annotations
+        if: failure()
+        run: |
+          if (Test-Path "$env:RUNNER_TEMP\build.log") { Get-Content "$env:RUNNER_TEMP\build.log" | Select-String -Pattern 'error\[|error:|failed|What went wrong|not recognized|Error:' | Select-Object -First 40 | ForEach-Object { echo "::error::$($_.Line)" }; Get-Content "$env:RUNNER_TEMP\build.log" -Tail 40 | ForEach-Object { echo "::error::$_" } }
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: nepse-sathi-windows-tauri-setup
           path: desktop/src-tauri/target/release/bundle/nsis/*-setup.exe
           if-no-files-found: error
-          retention-days: 14
+          retention-days: ${{ inputs.signed && 90 || 14 }}

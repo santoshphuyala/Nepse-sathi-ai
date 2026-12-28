@@ -76,7 +76,7 @@ jobs:
         run: |
           $confPath = "desktop/src-tauri/tauri.conf.json"
           $conf = Get-Content $confPath -Raw | ConvertFrom-Json
-          $conf.bundle.windows | Add-Member -NotePropertyName signCommand -NotePropertyValue "cmd /C `"$env:GITHUB_WORKSPACE\desktop\src-tauri\sign.cmd`" %1" -Force
+          $conf.bundle.windows | Add-Member -NotePropertyName signCommand -NotePropertyValue "$env:GITHUB_WORKSPACE\desktop\src-tauri\sign.cmd %1" -Force
           $conf | ConvertTo-Json -Depth 20 | Set-Content $confPath
       - name: Build Tauri Windows setup
         working-directory: desktop
